@@ -170,7 +170,10 @@ const originOk = (o) => !o || ORIGINS.length === 0 || ORIGINS.includes(o);
 /** The game page served by this server itself is always allowed to talk to it. */
 const ownPage = (o, req) => { try { return !!o && new URL(o).host === req.headers.host; } catch (e) { return false; } };
 /** The caller's address. The forwarded header is believed only behind a proxy you trust; the last entry is the one that proxy added. */
-const ipOf = (req) => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',').pop().trim() : req.socket.remoteAddress || '');
+// On Fly.io the visitor's address arrives in Fly-Client-IP; the last X-Forwarded-For entry there is the app's own address, the same for everyone.
+const ipOf = (req) => (!TRUST_PROXY ? req.socket.remoteAddress || ''
+  : req.headers['fly-client-ip'] ? String(req.headers['fly-client-ip']).trim()
+  : req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',').pop().trim() : req.socket.remoteAddress || '');
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;

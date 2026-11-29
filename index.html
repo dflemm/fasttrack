@@ -1760,7 +1760,7 @@ function lobbyStatus(text) { $('lobbyStatus').textContent = text || ''; }
 function leaveNet() {
   roomBoard = null;
   const peer = net.peer;
-  Object.assign(net, { mode: 'local', peer: null, code: '', guests: [], hostConn: null, started: false, dropped: new Set(), needSync: [], queue: [], lobby: null, chain: Promise.resolve(), wake: null, failed: false, opts: null, timer: 0, server: false, owner: false, quick: false, order: null, colors: null });
+  Object.assign(net, { mode: 'local', peer: null, code: '', guests: [], hostConn: null, started: false, dropped: new Set(), needSync: [], queue: [], lobby: null, chain: Promise.resolve(), wake: null, failed: false, opts: null, timer: 0, server: false, owner: false, quick: false, order: null, colors: null, first: null });
   if (peer) { try { peer.destroy(); } catch (e) {} }
 }
 function netError(err) {
@@ -1905,10 +1905,17 @@ let lastTick = Date.now(), lastPong = Date.now();
 setInterval(() => {
   const now = Date.now(), slept = now - lastTick > 9000; lastTick = now; // timers pause when a phone tab is in the background
   if (net.mode === 'host') { for (const g of net.guests) { if (slept) g.seen = now; else if (g.conn && now - (g.seen || now) > 15000) hostOnClose(g.conn); } }
-  else if (net.mode === 'guest' && net.hostConn && net.hostConn.open) {
+  else if (net.mode === 'guest' && !net.server && net.hostConn && net.hostConn.open) {
     if (slept) lastPong = now;
     try { net.hostConn.send({ t: 'ping', id: clientId }); } catch (e) {}
-    if (now - lastPong > 16000) { if (net.server) { lastPong = now; try { srv.ws.close(); } catch (e) {} } else guestLost('The connection to the host was lost.'); }
+    if (now - lastPong > 16000) guestLost('The connection to the host was lost.');
+  }
+  // The link to the game server is checked all the time it is open, in a room or not, so a dead link is
+  // noticed and replaced before the next thing you do needs it.
+  if (srv.open) {
+    if (slept) srvPong = now;
+    srvSend({ t: 'ping' });
+    if (now - srvPong > 16000) srvKill();
   }
 }, 4000);
 /** Between moves: hand seats of dropped players to bots, and catch returning players up. */
@@ -2176,6 +2183,9 @@ async function ensureAccount() {
   return account.user;
 }
 const srv = { ws: null, open: false, wait: null };
+let srvPong = Date.now(); // when the game server last answered
+/** Drop a link that has stopped answering. Whoever was using it is told, and reconnects. */
+function srvKill() { const ws = srv.ws; srvPong = Date.now(); if (!ws) return; try { ws.close(); } catch (e) {} if (srv.ws === ws) { srv.ws = null; ws.onclose = null; const was = srv.open; srv.open = false; if (was) srvDropped(); } }
 const srvSend = (m) => { try { srv.ws.send(JSON.stringify(m)); } catch (e) {} };
 function srvConnect() {
   if (srv.open) return Promise.resolve();
@@ -2184,8 +2194,8 @@ function srvConnect() {
     await ensureAccount();
     await new Promise((resolve, reject) => {
       const ws = srv.ws = new WebSocket(serverUrl().replace(/^http/, 'ws') + '/ws');
-      ws.onopen = () => { srv.open = true; lastPong = Date.now(); srvSend({ t: 'hello', token: account.token, name: $('nameInp').value.trim() || account.user.name }); resolve(); };
-      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'pong') lastPong = Date.now(); else if (m.t === 'invited') showInvite(m); else if (net.server) guestOnData(m); };
+      ws.onopen = () => { srv.open = true; srvPong = Date.now(); srvSend({ t: 'hello', token: account.token, name: $('nameInp').value.trim() || account.user.name }); resolve(); };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'pong') srvPong = Date.now(); else if (m.t === 'invited') showInvite(m); else if (net.server) guestOnData(m); };
       ws.onclose = () => { const was = srv.open; srv.open = false; if (srv.ws === ws) srv.ws = null; if (was) srvDropped(); else reject(new Error('closed')); };
     });
   })().finally(() => { srv.wait = null; });
@@ -2194,8 +2204,23 @@ function srvConnect() {
 /** The link to the server dropped. In a game, get back in quietly; the server keeps your seat. */
 function srvDropped() {
   if (!net.server) return;
-  if (!net.started) { if ($('lobbyDlg').open) lobbyStatus('Lost the connection to the game server. Leave and try again.'); return; }
   const code = net.code, me = net.peer;
+  if (!net.started) {
+    // Still in the waiting room: reconnect and get back to where we were, without the player doing anything.
+    if (!$('lobbyDlg').open) return;
+    lobbyStatus('Reconnecting to the game server\u2026');
+    const first = net.first, back = async (n) => {
+      if (net.peer !== me || net.started) return;
+      try {
+        await srvConnect(); if (net.peer !== me) return;
+        srvSend({ t: 'hello', token: account.token, name: net.name });
+        // Your own room closed when the link dropped, so open it again; someone else's room is rejoined by its code.
+        srvSend(first && first.t !== 'join' ? first : { t: 'join', code: code || (first && first.code) });
+        net.lobby = null;
+      } catch (e) { if (n < 5) setTimeout(() => back(n + 1), 1200 * (n + 1)); else if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection, then leave and try again.'); }
+    };
+    return void back(0);
+  }
   const again = async (n) => {
     if (net.peer !== me) return;
     try { await srvConnect(); if (net.peer === me) srvSend({ t: 'join', code }); }
@@ -2205,12 +2230,16 @@ function srvDropped() {
 }
 async function serverRoom(first, name) {
   leaveNet();
-  Object.assign(net, { mode: 'guest', server: true, name: name || 'Player', code: first.code || '', quick: first.t === 'quick' });
+  Object.assign(net, { mode: 'guest', server: true, name: name || 'Player', code: first.code || '', quick: first.t === 'quick', first });
   const me = net.peer = { destroy() { srvSend({ t: 'leave' }); } };
   net.hostConn = { get open() { return srv.open; }, send: srvSend };
   net.wake = () => { if (net.peer === me && !srv.open && !srv.wait) srvDropped(); };
   openLobby(); lobbyStatus(net.quick ? 'Looking for players.' : 'Connecting.');
-  try { await srvConnect(); } catch (e) { if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection and try again.'); return; }
+  // A link that has been quiet for a while (phone asleep, network changed) is replaced rather than trusted.
+  if (srv.open && Date.now() - srvPong > 9000) { const ws = srv.ws; srv.ws = null; srv.open = false; if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} } }
+  let ok = false;
+  for (let n = 0; n < 3 && !ok && net.peer === me; n++) { try { await srvConnect(); ok = true; } catch (e) { await sleep(900 * (n + 1)); } }
+  if (!ok) { if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection and try again.'); return; }
   if (net.peer !== me) return;
   srvSend({ t: 'hello', token: account.token, name: net.name }); srvSend(first);
 }
@@ -2492,7 +2521,7 @@ $('againBtn').onclick = () => {
   const cols = S.colors ? Array.from({ length: P }, (_, i) => (dbl ? [S.colors[i], S.colors[i + P]] : [S.colors[i]])) : undefined;
   startLocal(S.players.slice(0, P).map((x) => ({ name: x.name, bot: !!x.bot })), o, cols || defaultColors(P, dbl));
 };
-window.__ft = { get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
+window.__ft = { dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
   get theme() { return theme.id; }, applyTheme, flyTo, newGame, goHome, setSpeed: (v) => { speed = v; } };
 goHome();
 { const m = /^#join-([A-Za-z0-9]{5,6})$/.exec(location.hash); if (m) openNew('modeJoin', m[1].toUpperCase()); } // opened from an invite link
