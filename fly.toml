@@ -1,21 +1,30 @@
-# fly.toml app configuration file generated for fasttrack on 2026-11-29T19:49:25Z
-#
-# See https://docs.fly.io/reference/configuration for information about how to use this file.
-#
-
-app = 'fasttrack'
-primary_region = 'iad'
+# Fly.io settings for the game server. Fly reads this file when it deploys the repository.
+# The app name and region are chosen in Fly's own screens, so they are not set here.
 
 [build]
+  dockerfile = "server/Dockerfile"
+
+[env]
+  PORT = "8080"
+  DB_FILE = "/data/fasttrack.db"
+  TRUST_PROXY = "1"
+
+# Accounts, friends and saved games live on this disk, so they survive restarts and new versions.
+[mounts]
+  source = "data"
+  destination = "/data"
+  initial_size = "1gb"
+
 [http_service]
   internal_port = 8080
   force_https = true
-  auto_stop_machines = 'stop'
+  auto_stop_machines = "off"   # live games are held in memory, so the server stays on
   auto_start_machines = true
-  min_machines_running = 0
-  processes = ['app']
+  min_machines_running = 1
 
-[[vm]]
-  memory = '512mb'
-  cpu_kind = 'shared'
-  cpus = 1
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "10s"
+    method = "GET"
+    path = "/health"
