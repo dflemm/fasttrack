@@ -178,7 +178,8 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 .inline input { flex: 1 1 120px; width: auto; }
 #friendList, #gamesList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #friendList li, #gamesList li { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 8px; padding: 6px 10px; min-height: 42px; }
-#gamesList li { background: var(--page); }
+#gamesList li { background: var(--page); flex-wrap: wrap; justify-content: flex-end; }
+#gamesList .nm { flex: 1 1 100%; }
 #friendList .nm, #gamesList .nm { flex: 1; min-width: 0; }
 .on { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
 .on.yes { background: #37c871; }
@@ -567,6 +568,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 <dialog id="gamesDlg">
   <h2 tabindex="-1" autofocus style="outline:none">My games</h2>
   <ul id="gamesList"></ul>
+  <p class="hint" id="gamesNote" style="margin:0"></p>
   <div class="row"><button class="btn primary" id="gamesClose" type="button">Close</button></div>
 </dialog>
 
@@ -1730,7 +1732,7 @@ function resumeParked() {
 }
 function menu() {
   if (net.mode !== 'local') {
-    $('leaveText').textContent = net.mode === 'host' ? 'You are the host, so the game ends for everyone in the room.' : 'A bot plays your seat. You can come back with the same invite link.';
+    $('leaveText').textContent = net.mode === 'host' ? 'You are the host, so the game ends for everyone in the room.' : (net.server ? 'A bot plays your seat. Rejoin from My games, or leave for good there.' : 'A bot plays your seat. You can come back with the same invite link.');
     $('leaveDlg').showModal(); return;
   }
   for (const d of ['winDlg', 'passDlg']) if ($(d).open) $(d).close();
@@ -2343,11 +2345,18 @@ $('welcomeSign').onclick = () => { $('welcomeDlg').close(); openAccount(true); }
 async function openGames() {
   const list = $('gamesList'); list.textContent = ''; $('gamesDlg').showModal();
   let games = [];
-  try { await ensureAccount(); games = (await api('/games')).games; } catch (e) { const li = document.createElement('li'); li.textContent = 'Could not reach the game server.'; list.appendChild(li); return; }
+  let mins = 2;
+  try { await ensureAccount(); const r = await api('/games'); games = r.games; mins = +r.abandonMinutes || 2; } catch (e) { const li = document.createElement('li'); li.textContent = 'Could not reach the game server.'; list.appendChild(li); return; }
+  $('gamesNote').textContent = `A live game closes ${mins} ${mins === 1 ? 'minute' : 'minutes'} after the last player leaves it. A game at your own pace waits 30 days for a move.`;
   games.forEach((g) => {
     const li = document.createElement('li'), nm = document.createElement('span');
     nm.className = 'nm'; nm.textContent = `${g.players.join(', ')}. ${g.yourTurn ? 'Your turn.' : g.turn + "'s turn."}${g.pace === 'async' ? ' At your own pace.' : ''}`;
-    li.append(nm, button(g.yourTurn ? 'Play' : 'Open', () => { $('gamesDlg').close(); joinRoom(myName(), g.code); }, g.yourTurn));
+    const quit = button('Leave game', async () => {
+      if (!quit.dataset.sure) { quit.dataset.sure = '1'; quit.textContent = g.others ? 'Tap again: a bot takes your seat' : 'Tap again: this ends the game'; return; } // asked twice, because it cannot be undone
+      try { await api('/games/leave', 'POST', { code: g.code }); } catch (e) {}
+      openGames();
+    });
+    li.append(nm, button('Rejoin', () => { $('gamesDlg').close(); joinRoom(myName(), g.code); }, g.yourTurn), quit);
     list.appendChild(li);
   });
   if (!games.length) { const li = document.createElement('li'); li.textContent = 'No games in progress. Games you start in a room show up here until they finish.'; list.appendChild(li); }

@@ -25,6 +25,8 @@ if (!DEV && !ORIGINS.length) console.warn('ALLOWED_ORIGINS is not set: any websi
 // Admin key: lets you create promo codes at /admin. Leave unset to switch that page off.
 const ADMIN_KEY = env.ADMIN_KEY && env.ADMIN_KEY.length >= 20 ? env.ADMIN_KEY : '';
 if (env.ADMIN_KEY && !ADMIN_KEY) console.warn('ADMIN_KEY is shorter than 20 characters, so the promo code page is switched off.');
+// A live game that every player has left is closed after this many minutes (bots play on meanwhile).
+const ABANDON_MS = Math.max(1, Math.min(120, +env.ABANDON_MINUTES || 2)) * 60000;
 const TRUST_PROXY = env.TRUST_PROXY === '1'; // only when the server sits behind your host's proxy; otherwise the header can be faked
 const GOOGLE_IDS = (env.GOOGLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const APPLE_IDS = (env.APPLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -302,8 +304,23 @@ const server = http.createServer(async (req, res) => {
     if (route === 'GET /games') {
       const list = db.roomsOf(me.id).map((r) => { const d = JSON.parse(r.data); if (!d.started || !d.state) return null;
         const st = d.state, per = st.double ? st.players.length / 2 : st.players.length, mine = (d.members.find((m) => m.id === me.id) || {}).idx;
-        return { code: r.code, pace: r.pace, updated: r.updated, players: [...new Set(st.players.map((p) => p.name))], turn: st.players[st.turn].name, yourTurn: mine !== undefined && mine % per === st.turn % per }; }).filter(Boolean);
-      return json(res, 200, { games: list });
+        return { code: r.code, pace: r.pace, updated: r.updated, others: d.members.filter((m) => m.id !== me.id).length, players: [...new Set(st.players.map((p) => p.name))], turn: st.players[st.turn].name, yourTurn: mine !== undefined && mine % per === st.turn % per }; }).filter(Boolean);
+      return json(res, 200, { games: list, abandonMinutes: ABANDON_MS / 60000 });
+    }
+    if (route === 'POST /games/leave') { // give up your seat for good: a bot takes it, and the game closes if nobody else is in it
+      const code = String(body.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6);
+      const room = rooms.get(code) || loadRoom(code);
+      const m = room && room.started && !room.done && room.members.find((x) => x.id === me.id);
+      if (!m) { db.leaveRoomForGood(code, me.id); return json(res, 200, { left: true }); }
+      for (const idx of seatsOf(room, m)) room.state.players[idx].bot = true;
+      if (m.ws) { send(m.ws, { t: 'reject', why: 'You left this game.' }); m.ws.room = null; }
+      room.members = room.members.filter((x) => x !== m);
+      db.leaveRoomForGood(code, me.id);
+      if (!room.members.length) { clearTimeout(room.botT); clearTimeout(room.clockT); room.done = true; saveRoom(room); rooms.delete(code); return json(res, 200, { left: true, closed: true }); }
+      if (room.owner === me.id) room.owner = room.members[0].id;
+      for (const o of room.members) send(o.ws, { t: 'sync', view: E.viewFor(room.state, o.idx), you: o.idx, code: room.code, board: room.opts.board || null });
+      saveRoom(room); advance(room);
+      return json(res, 200, { left: true, closed: false });
     }
     return fail(res, 404, 'Not found.');
   } catch (e) { console.error(e); return fail(res, 500, 'Something went wrong on the server.'); }
@@ -412,7 +429,7 @@ function advance(room) {
   if (anyoneHere) room.idleSince = now();
   const turn = st.turn, member = room.members.find((m) => seatsOf(room, m).includes(turn));
   if (st.players[turn].bot || !member) {
-    if (!anyoneHere && now() - room.idleSince > 2 * 60000) { if (live) { room.done = true; saveRoom(room); } rooms.delete(room.code); return; } // nobody watching: stop
+    if (!anyoneHere && now() - room.idleSince > ABANDON_MS) { if (live) { room.done = true; saveRoom(room); } rooms.delete(room.code); return; } // nobody watching: stop
     room.botT = setTimeout(() => botPlay(room), 1200);
   } else if (member.ws) {
     if (live && room.opts.timer) {
@@ -422,7 +439,7 @@ function advance(room) {
     }
   } else if (live) {
     // The player whose turn it is has dropped: give them a few seconds to come back, then a bot plays the card.
-    if (!anyoneHere && now() - room.idleSince > 2 * 60000) { room.done = true; saveRoom(room); rooms.delete(room.code); return; }
+    if (!anyoneHere && now() - room.idleSince > ABANDON_MS) { room.done = true; saveRoom(room); rooms.delete(room.code); return; }
     const n = st.moveCount;
     room.botT = setTimeout(() => { if (room.state.moveCount !== n) return; const again = room.members.find((m) => seatsOf(room, m).includes(turn)); if (again && again.ws) advance(room); else botPlay(room, true); }, 8000);
   } else if (room.notified !== st.moveCount) {

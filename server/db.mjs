@@ -88,6 +88,7 @@ export function openDb(file) {
       run('INSERT OR REPLACE INTO rooms (code, data, updated, done, pace) VALUES (?, ?, ?, ?, ?)', code, data, Date.now(), done ? 1 : 0, pace);
       for (const id of memberIds) run('INSERT OR IGNORE INTO room_members (code, user_id) VALUES (?, ?)', code, id);
     },
+    leaveRoomForGood: (code, userId) => run('DELETE FROM room_members WHERE code = ? AND user_id = ?', code, userId),
     roomsOf: (userId) => all('SELECT r.code, r.data, r.updated, r.pace FROM rooms r JOIN room_members m ON m.code = r.code WHERE m.user_id = ? AND r.done = 0 ORDER BY r.updated DESC LIMIT 30', userId),
     sweepRooms: (liveBefore, asyncBefore) => {
       const old = all("SELECT code FROM rooms WHERE (pace = 'live' AND updated < ?) OR updated < ? OR (done = 1 AND updated < ?)", liveBefore, asyncBefore, liveBefore);
