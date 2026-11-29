@@ -20,6 +20,7 @@ There are three places values go:
    accounts are lost on every redeploy.
 4. Server settings to enter:
    - `SESSION_SECRET`: 40 or more random characters. Keep it private.
+   - `TRUST_PROXY=1`: set this on any normal host (they all put a proxy in front of your server), so limits apply per visitor.
    - `ALLOWED_ORIGINS`: your web address plus `capacitor://localhost,https://localhost` for the phone apps.
 5. Open `https://YOUR-SERVER/health`. You should see `{"ok":true,...}`.
 6. Game page settings: set `SERVER_URL` to `https://YOUR-SERVER`, rebuild, and upload `index.html` to GitHub.

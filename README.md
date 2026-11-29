@@ -51,6 +51,8 @@ The free public PeerJS service is used only to introduce the browsers by room co
 - `SETUP.md`: the checklist of accounts, keys and settings needed to go live.
 - `server/`: the game server (`server.mjs`), its storage (`db.mjs`), a Dockerfile and `.env.example`.
 - `app/`: the iOS and Android shell (Capacitor) that wraps `index.html`.
+- `icons/`, `manifest.webmanifest`: the board icon for browser tabs and "Add to Home Screen". Upload these to GitHub
+  next to `index.html`. `preview/make_icons.py` redraws them.
 - `legal/`: privacy policy draft and the account-deletion web page the stores ask for.
 - `preview/server_test.py`: end-to-end test of the server with real browsers.
 

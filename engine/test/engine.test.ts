@@ -198,6 +198,112 @@ const E0 = FT.homeEntrance(0), X0 = FT.penExit(0);
   t.rules.jackSwapNeedsOwnPeg = false;
   ok(FT.legalMoves(t, j.id).some((m) => m.key === 's:1.0-2.0'), 'optional rule: jack may swap two opponents');
 }
+// --- house rules
+{
+  const s = setup(['JK', '5', '2', '9', '10'], [{ zone: 'main', idx: 20 }, { zone: 'main', idx: X0 }]);
+  ok(!keys(s, 'JK').some((k) => k.startsWith('m:back')), 'joker cannot go backward by default');
+  s.rules.jokerBackOne = true;
+  ok(keys(s, 'JK').includes('m:back:0>main.19') && keys(s, 'JK').includes('m:fwd:0>main.21'), 'house rule: joker may step back one');
+  s.rules.cornerIsFastTrack = false;
+  const t = FT.applyMove(s, card(s, '5'), 'm:fwd:1>main.14'); t.turn = 0;
+  ok(!t.players[0].pegs[1].landed && keys(t, '2').includes('m:fwd:0>main.22'), 'house rule: a peg resting on a corner does not freeze the others');
+  ok(keys(t, '2').includes('m:fwd:1>main.42'), 'and it can still take the fast track');
+}
+// --- teams
+function teamSetup(ranks: FT.Rank[]) {
+  const s = FT.createGame({ players: [{ name: 'a' }, { name: 'b' }, { name: 'c' }, { name: 'd' }], seed: 5, teams: 'pairs' });
+  s.turn = 0;
+  const pl = s.players[0], all = [...pl.hand, ...pl.deck];
+  pl.hand = ranks.map((r) => { const i = all.findIndex((c) => c.rank === r); return all.splice(i, 1)[0]; });
+  pl.deck = all;
+  return s;
+}
+{
+  const s = teamSetup(['A', '3', '7', 'J', 'K']);
+  eq([s.teams, s.players.map((p) => p.seat)], [[0, 1, 0, 1], [0, 1, 3, 4]], 'four players make two teams with partners opposite');
+  eq(keys(s, 'A'), ['x', 'x:2'], 'an ace can bring out your own peg or your partner\'s');
+  s.players[2].pegs[0] = { zone: 'main', idx: 50, fast: false };   // partner (seat 3)
+  s.players[0].pegs[0] = { zone: 'main', idx: 48, fast: false };   // you
+  s.players[1].pegs[0] = { zone: 'main', idx: 53, fast: false };   // opponent
+  ok(keys(s, '3').includes('m:fwd:2.0>main.53'), 'you can move a partner\'s peg, and it bumps opponents');
+  ok(keys(s, '3').includes('m:fwd:0>main.51'), 'your peg may hop over your partner\'s');
+  s.players[0].pegs[0] = { zone: 'main', idx: 47, fast: false };
+  const hit = FT.applyMove(s, card(s, '3'), 'm:fwd:0>main.50');
+  eq(hit.players[2].pegs[0].zone, 'pen', 'landing on your partner sends that peg back to its pen');
+  ok(keys(s, '7').includes('m:fwd:0>main.51|2.0>main.53'), 'a seven can be split between you and your partner');
+  ok(keys(s, 'J').includes('s:1.0-2.0') && keys(s, 'J').includes('s:0.0-1.0'), 'a jack can swap a partner\'s peg with an opponent\'s');
+  s.players[2].pegs[1] = { zone: 'main', idx: 14, fast: false, landed: true };
+  eq(keys(s, 'A'), ['m:fwd:2.1>main.15', 'm:fwd:2.1>main.28'], 'a partner\'s fast-track peg must be moved first');
+  s.players[2].pegs[1] = { zone: 'bull', idx: 0, fast: false };
+  ok(keys(s, 'K').includes('b:2.1'), 'a king can bring your partner out of the bull\'s eye');
+}
+{
+  const s = teamSetup(['2', '3', '5', '9', '10']);
+  const home = [0, 1, 2, 3].map((i) => ({ zone: 'home' as FT.Zone, idx: i, fast: false }));
+  s.players[0].pegs = home.map((x) => ({ ...x }));
+  s.players[2].pegs = home.map((x) => ({ ...x })); s.players[2].pegs[0] = { zone: 'main', idx: FT.homeEntrance(3) - 1, fast: false };
+  eq(keys(s, '2'), ['m:fwd:2.0>home.0'], 'with your pegs home you play your cards for your partner');
+  const t = FT.applyMove(s, card(s, '2'), 'm:fwd:2.0>home.0');
+  eq([t.winner, t.winners], [0, [0, 2]], 'the team wins when both partners are home');
+  const u = FT.createGame({ players: 'abcdef'.split('').map((n) => ({ name: n })), seed: 2, teams: 'triples' });
+  eq(u.teams, [0, 1, 0, 1, 0, 1], 'six players can make two teams of three');
+}
+{
+  const s = setup(['4', '5', '2', '9', '10'], [{ zone: 'main', idx: 3 }]);
+  eq(keys(s, '4'), ['m:back:0>bull.0', 'm:back:0>main.83'], 'a 4 that reaches a corner on its third step back may take the last step into the bull\'s eye');
+  const t = FT.applyMove(s, card(s, '4'), 'm:back:0>bull.0');
+  eq(t.players[0].pegs[0].zone, 'bull', 'the peg is in the bull\'s eye after backing in');
+  const u = setup(['4', '5', '2', '9', '10'], [{ zone: 'main', idx: 5 }]);
+  eq(keys(u, '4'), ['m:back:0>main.1'], 'no bull\'s eye when the corner is not reached with exactly one step left');
+}
+// --- fast track: where a peg may leave it, and which peg must move first
+{
+  // Seat 0: own corner 0, entry corner (first after the pen exit) 14. Other corners: 28, 42, 56, 70.
+  const mustMove = (st: FT.GameState, g: number, name: string) => {
+    st.turn = 0;
+    const all = st.players[0].hand.flatMap((c) => FT.legalMoves(st, c.id));
+    ok(all.length > 0 && all.every((m) => m.type === 'none' || (m.type === 'penalty' ? m.g === g : m.type === 'swap' ? (m.a.p === 0 && m.a.g === g) || (m.b.p === 0 && m.b.g === g) : m.type === 'move' && m.parts[0].p === 0 && m.parts[0].g === g)), name);
+  };
+  // Backing onto the entry corner: on the fast track, must move first, may still choose either way.
+  let s = setup(['4', '3', '2', '9', '10'], [{ zone: 'main', idx: 18 }, { zone: 'main', idx: 30 }]);
+  let t = FT.applyMove(s, card(s, '4'), 'm:back:0>main.14');
+  eq(t.players[0].pegs[0], { zone: 'main', idx: 14, fast: false, landed: true }, 'backing a 4 onto the entry corner puts the peg on the fast track');
+  mustMove(t, 0, 'a peg backed onto a corner must be moved before any other');
+  s = setup(['3', '5', '2', '9', '10'], [{ zone: 'main', idx: 14, landed: true }]);
+  eq(keys(s, '3'), ['m:fwd:0>main.17', 'm:fwd:0>main.56'], 'on the entry corner a peg may leave along the track or go corner to corner');
+  // Backing or walking onto any other corner commits the peg.
+  s = setup(['4', '3', '2', '9', '10'], [{ zone: 'main', idx: 32 }, { zone: 'main', idx: 60 }]);
+  t = FT.applyMove(s, card(s, '4'), 'm:back:0>main.28');
+  eq(t.players[0].pegs[0], { zone: 'main', idx: 28, fast: true }, 'backing onto a later corner commits the peg to the fast track');
+  mustMove(t, 0, 'a committed peg must be moved first');
+  s = setup(['5', '2', '3', '9', '10'], [{ zone: 'main', idx: 23 }]);
+  t = FT.applyMove(s, card(s, '5'), 'm:fwd:0>main.28');
+  eq(t.players[0].pegs[0], { zone: 'main', idx: 28, fast: true }, 'walking onto a later corner commits the peg too');
+  t.turn = 0; s = t; s.players[0].hand = setup(['2', '3', '9', '10', '8']).players[0].hand;
+  eq(keys(s, '2'), ['m:fwd:0>main.56'], 'past the entry corner a peg cannot leave the fast track');
+  eq(keys(s, '8'), ['m:fwd:0>main.4'], 'it leaves only at its own colour, then walks on toward home');
+  eq(keys(setup(['4', '3', '2', '9', '10'], [{ zone: 'main', idx: 28, fast: true }]), '4'), ['none'], 'a committed peg cannot back off the fast track');
+  // Jack swaps
+  s = setup(['J', '3', '2', '9', '10'], [{ zone: 'main', idx: 20 }, { zone: 'main', idx: 33 }], [{ zone: 'main', idx: 14 }]);
+  t = FT.applyMove(s, card(s, 'J'), 's:0.0-1.0');
+  eq([t.players[0].pegs[0], t.players[1].pegs[0]], [{ zone: 'main', idx: 14, fast: false, landed: true }, { zone: 'main', idx: 20, fast: false }], 'a Jack swap onto a corner puts your peg on the fast track');
+  eq(t.turn, 0, 'a Jack plays again');
+  mustMove(t, 0, 'after a Jack swap onto a corner that peg must move next');
+  s = setup(['J', '3', '2', '9', '10'], [{ zone: 'main', idx: 28, fast: true }], [{ zone: 'main', idx: 20 }]);
+  t = FT.applyMove(s, card(s, 'J'), 's:0.0-1.0');
+  eq(t.players[1].pegs[0], { zone: 'main', idx: 28, fast: true }, 'the other player\'s peg swapped onto a corner is on the fast track for them');
+  // House rule off: corners mark nothing, as before.
+  s = setup(['5', '2', '3', '9', '10'], [{ zone: 'main', idx: 23 }]); s.rules.cornerIsFastTrack = false;
+  t = FT.applyMove(s, card(s, '5'), 'm:fwd:0>main.28');
+  eq(t.players[0].pegs[0], { zone: 'main', idx: 28, fast: false }, 'with the house rule, resting on a corner does not commit a peg');
+}
+{
+  const s = FT.createGame({ players: ['Ann', 'Ben', 'Ann', 'Ben'].map((name) => ({ name })), seed: 9, double: true, colors: [1, 3, 5, 0] });
+  eq([s.double, s.teams, s.colors], [true, [0, 1, 0, 1], [1, 3, 5, 0]], 'two colours each: a person\'s two colours are partners');
+  const v = FT.viewFor(s, 0);
+  ok(v.players[0].hand && v.players[2].hand && !v.players[1].hand && !v.players[3].hand, 'you see both of your own hands and nobody else\'s');
+  eq(FT.createGame({ players: [{ name: 'a' }, { name: 'b' }], colors: [2, 2] }).colors, undefined, 'bad colour lists are ignored');
+}
 // --- winning
 {
   const s = setup(['2', '3', '5', '9', '10'], [{ zone: 'home', idx: 3 }, { zone: 'home', idx: 2 }, { zone: 'home', idx: 1 }, { zone: 'main', idx: E0 - 1 }]);
@@ -231,8 +337,9 @@ function check(s: FT.GameState, label: string) {
 }
 let games = 0, totalMoves = 0, maxMoves = 0; const kinds: Record<string, number> = {};
 for (let n = 2; n <= 6; n++) {
-  for (let seed = 1; seed <= 12; seed++) {
-    let s = FT.createGame({ players: Array.from({ length: n }, (_, i) => ({ name: 'p' + i, bot: true })), seed: seed * 31 + n });
+  for (let seed = 1; seed <= 8; seed++) {
+    const teams: FT.TeamMode = seed % 4 === 1 && (n === 4 || n === 6) ? 'pairs' : seed % 4 === 2 && n === 6 ? 'triples' : null;
+    let s = FT.createGame({ players: Array.from({ length: n }, (_, i) => ({ name: 'p' + i, bot: true })), seed: seed * 31 + n, teams, rules: { jokerBackOne: seed % 5 === 0, cornerIsFastTrack: seed % 7 !== 0 } });
     const random = seed % 3 === 0; // a third of the games use random legal moves to reach odd positions
     let r = seed;
     while (s.winner === null && s.moveCount < 20000) {

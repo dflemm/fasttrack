@@ -51,14 +51,30 @@ export interface Player {
 export interface Rules {
   /** true: a Jack swaps one of your pegs with an opponent's. false: it may swap any two pegs of different colours. */
   jackSwapNeedsOwnPeg: boolean;
+  /** true: a peg that stops exactly on a fast-track corner must be moved before any other peg. */
+  cornerIsFastTrack: boolean;
+  /** true: a Joker may also move a peg one space backward. */
+  jokerBackOne: boolean;
 }
-export const DEFAULT_RULES: Rules = { jackSwapNeedsOwnPeg: true };
+export const DEFAULT_RULES: Rules = { jackSwapNeedsOwnPeg: true, cornerIsFastTrack: true, jokerBackOne: false };
+export type TeamMode = 'pairs' | 'triples' | null;
+export type BotLevel = 'easy' | 'medium' | 'hard';
 
 export interface GameState {
   rules: Rules;
+  /** Team number of each player, or null when everyone plays alone. */
+  teams: number[] | null;
   players: Player[];
   turn: number;
   winner: number | null;
+  /** Everyone on the winning side (one player, or a whole team). */
+  winners: number[];
+  /** true: each person plays two colours; the two are partners and each has its own hand. */
+  double?: boolean;
+  /** Which of the theme's six colours each player uses. Display only. */
+  colors?: number[];
+  /** How well the computer players play. */
+  botLevel?: BotLevel;
   rng: number;
   cuts: { p: number; card: Card }[];
   moveCount: number;
@@ -122,15 +138,28 @@ export interface NewGameOptions {
   players: { name: string; bot?: boolean }[];
   seed?: number;
   rules?: Partial<Rules>;
+  /** 'pairs': 4 or 6 players in teams of two (partners sit opposite). 'triples': 6 players in two teams of three. */
+  teams?: TeamMode;
+  /** Each person plays two colours: list every person twice (all first colours, then all second colours). Needs 4 or 6 entries. */
+  double?: boolean;
+  colors?: number[];
+  botLevel?: BotLevel;
 }
 
 export function createGame(opts: NewGameOptions): GameState {
   const n = opts.players.length;
   const seats = SEATS_FOR[n];
   if (!seats) throw new Error('Fast Track needs 2 to 6 players');
+  const double = opts.double === true && (n === 4 || n === 6);
+  const cols = opts.colors;
+  const colorsOk = Array.isArray(cols) && cols.length === n && new Set(cols).size === n && cols.every((c) => Number.isInteger(c) && c >= 0 && c < SEATS);
   const state: GameState = {
     rules: { ...DEFAULT_RULES, ...(opts.rules || {}) },
-    players: [], turn: 0, winner: null,
+    ...(double ? { double: true } : {}), ...(colorsOk ? { colors: [...cols!] } : {}),
+    ...(opts.botLevel === 'easy' || opts.botLevel === 'hard' ? { botLevel: opts.botLevel } : {}),
+    teams: double || (opts.teams === 'pairs' && (n === 4 || n === 6)) ? Array.from({ length: n }, (_, i) => i % (n / 2))
+      : opts.teams === 'triples' && n === 6 ? Array.from({ length: n }, (_, i) => i % 2) : null,
+    players: [], turn: 0, winner: null, winners: [],
     rng: (opts.seed ?? Math.floor(Math.random() * 2 ** 31)) | 0,
     cuts: [], moveCount: 0,
   };
@@ -220,6 +249,20 @@ function walkForward(state: GameState, p: number, g: number, n: number, route: '
   return { path, ownBlocked: false };
 }
 
+/**
+ * What a peg becomes when a move, a backward move or a Jack swap leaves it on a fast-track corner.
+ *  - the first corner after its own pen exit (its entry corner): "landed". It must move first, and may
+ *    either leave along the ordinary track or carry on from corner to corner.
+ *  - its own colour's corner: "landed". It must move first and leaves toward home.
+ *  - any other corner: committed to the fast track. It can only go corner to corner until its own colour.
+ * With the house rule "a peg resting on a corner doesn't have to move first", nothing is marked.
+ */
+export function cornerFlags(state: GameState, seat: number, idx: number): { fast: boolean; landed?: boolean } {
+  if (!isFT(idx) || state.rules.cornerIsFastTrack === false) return { fast: false };
+  if (idx === ftIndex(seat) || idx === ftIndex(seat + 1)) return { fast: false, landed: true };
+  return { fast: true };
+}
+
 /** All places peg g of player p can reach moving exactly n forward. */
 export function genForward(state: GameState, p: number, g: number, n: number): Gen {
   const pl = state.players[p];
@@ -238,10 +281,10 @@ export function genForward(state: GameState, p: number, g: number, n: number): G
     if (w.ownBlocked) out.ownBlocked = true;
     if (w.path) {
       const end = w.path[w.path.length - 1];
-      const fast = route === 'fast' && end.zone === 'main' && isFT(end.idx);
+      const hopped = route === 'fast' && end.zone === 'main' && isFT(end.idx);
       const land = landing(state, p, end);
-      const landed = !fast && end.zone === 'main' && isFT(end.idx);
-      if (land.ok) out.dests.push({ to: { zone: end.zone, idx: end.idx, fast, ...(landed ? { landed } : {}) }, path: w.path, bump: land.bump });
+      const flags = hopped ? { fast: true } : end.zone === 'main' ? cornerFlags(state, pl.seat, end.idx) : { fast: false };
+      if (land.ok && !out.dests.some((d) => d.to.zone === end.zone && d.to.idx === end.idx)) out.dests.push({ to: { zone: end.zone, idx: end.idx, ...flags }, path: w.path, bump: land.bump });
     }
     // Bull's eye: from the main track, pass a fast-track space with exactly one step left.
     if (route === 'main' && peg.zone === 'main' && n >= 2) {
@@ -263,7 +306,7 @@ export function genForward(state: GameState, p: number, g: number, n: number): G
   return out;
 }
 
-/** All places peg g of player p can reach moving exactly n backward. */
+/** All places peg g of player p can reach moving exactly n backward. A peg never backs into the bull's eye. */
 export function genBackward(state: GameState, p: number, g: number, n: number): Gen {
   const pl = state.players[p];
   const peg = pl.pegs[g];
@@ -284,31 +327,48 @@ export function genBackward(state: GameState, p: number, g: number, n: number): 
   if (blockedAt < 0) {
     const end = path[path.length - 1];
     const land = landing(state, p, end);
-    if (land.ok) out.dests.push({ to: { zone: 'main', idx: end.idx, fast: false, ...(isFT(end.idx) ? { landed: true } : {}) }, path, bump: land.bump });
-  }
-  if (n >= 2 && (blockedAt < 0 || blockedAt >= n - 1)) {
-    const pre = path.slice(0, n - 1);
-    const end = pre[pre.length - 1];
-    if (end && isFT(end.idx)) {
-      const land = landing(state, p, { zone: 'bull', idx: 0 });
-      if (land.ok) {
-        out.dests.push({ to: { zone: 'bull', idx: 0, fast: false }, path: [...pre, { zone: 'bull', idx: 0 }], bump: land.bump });
-      }
+    if (land.ok) out.dests.push({ to: { zone: 'main', idx: end.idx, ...cornerFlags(state, pl.seat, end.idx) }, path, bump: land.bump });
+    // Bull's eye: backing past a corner with exactly one step left, the peg may step into the centre instead.
+    if (n >= 2 && isFT(path[n - 2].idx)) {
+      const bull = landing(state, p, { zone: 'bull', idx: 0 });
+      if (bull.ok) out.dests.push({ to: { zone: 'bull', idx: 0, fast: false }, path: [...path.slice(0, n - 1), { zone: 'bull', idx: 0 }], bump: bull.bump });
     }
+  } else if (n >= 2 && blockedAt === n - 1 && isFT(path[n - 2].idx)) {
+    // The last space is blocked by its own colour, but the centre may still be open.
+    const bull = landing(state, p, { zone: 'bull', idx: 0 });
+    if (bull.ok) out.dests.push({ to: { zone: 'bull', idx: 0, fast: false }, path: [...path, { zone: 'bull', idx: 0 }], bump: bull.bump });
   }
   return out;
 }
 
-/** The fast-track peg that must be moved before anything else (nearest its exit), if any. */
+/** Players whose pegs the player on turn may move: themself, plus partners in a team game. */
+export function mates(state: GameState, p: number): number[] {
+  if (!state.teams) return [p];
+  const out: number[] = [];
+  state.teams.forEach((t, i) => { if (t === state.teams![p]) out.push(i); });
+  return out;
+}
+
+function fastHops(state: GameState, p: number, g: number): number | null {
+  const pl = state.players[p], peg = pl.pegs[g];
+  if (peg.zone !== 'main' || (!peg.fast && !peg.landed)) return null;
+  return (((ftIndex(pl.seat) - peg.idx) / SECTION) % SEATS + SEATS) % SEATS;
+}
+
+/** A player's own fast-track peg that must be moved first (nearest its exit), if any. */
 export function priorityFastPeg(state: GameState, p: number): number | null {
-  const pl = state.players[p];
-  let best: number | null = null;
-  let bestHops = 99;
-  pl.pegs.forEach((peg, g) => {
-    if (peg.zone !== 'main' || (!peg.fast && !peg.landed)) return;
-    const hops = (((ftIndex(pl.seat) - peg.idx) / SECTION) % SEATS + SEATS) % SEATS;
-    if (hops < bestHops) { bestHops = hops; best = g; }
-  });
+  let best: number | null = null, bestHops = 99;
+  for (let g = 0; g < 4; g++) { const h = fastHops(state, p, g); if (h !== null && h < bestHops) { bestHops = h; best = g; } }
+  return best;
+}
+
+/** The fast-track peg the player on turn must move first. In a team game it may be a partner's. */
+export function priorityFastRef(state: GameState, p: number): PegRef | null {
+  let best: PegRef | null = null, bestHops = 99;
+  for (const o of mates(state, p)) for (let g = 0; g < 4; g++) {
+    const h = fastHops(state, o, g);
+    if (h !== null && h < bestHops) { bestHops = h; best = { p: o, g }; }
+  }
   return best;
 }
 
@@ -329,55 +389,60 @@ export function legalMoves(state: GameState, cardId: number): Move[] {
   if (!card || state.winner !== null) return [];
   const rank = card.rank;
   const n = cardValue(rank);
-  const P = priorityFastPeg(state, p);
-  const cands = P !== null ? [P] : [0, 1, 2, 3];
+  const team = mates(state, p);
+  const P = priorityFastRef(state, p);
+  const same = (a: PegRef, b: PegRef | null) => !!b && a.p === b.p && a.g === b.g;
+  const all: PegRef[] = [];
+  for (const o of team) for (let g = 0; g < 4; g++) all.push({ p: o, g });
+  const cands = P ? [P] : all;
+  // Keys name your own pegs by number; a partner's peg is "player.number".
+  const ref = (r: PegRef) => (r.p === p ? `${r.g}` : `${r.p}.${r.g}`);
   let ownBlocked = false;
   const moves: Move[] = [];
-  const single = (dir: 'fwd' | 'back', g: number, d: Dest): Move => ({
-    key: `m:${dir}:${g}>${posKey(d.to)}`, type: 'move', dir,
-    parts: [{ p, g, to: d.to, path: d.path, bump: d.bump }],
+  const single = (dir: 'fwd' | 'back', r: PegRef, d: Dest): Move => ({
+    key: `m:${dir}:${ref(r)}>${posKey(d.to)}`, type: 'move', dir,
+    parts: [{ p: r.p, g: r.g, to: d.to, path: d.path, bump: d.bump }],
   });
-  const backward = (): Move[] => {
+  const backward = (steps: number): Move[] => {
     const out: Move[] = [];
-    for (const g of cands) {
-      const gen = genBackward(state, p, g, n);
-      if (g === P && gen.ownBlocked) ownBlocked = true;
-      for (const d of gen.dests) out.push(single('back', g, d));
+    for (const r of cands) {
+      const gen = genBackward(state, r.p, r.g, steps);
+      if (same(r, P) && gen.ownBlocked) ownBlocked = true;
+      for (const d of gen.dests) out.push(single('back', r, d));
     }
     return out;
   };
   const dead = (): Move[] =>
-    P !== null && ownBlocked ? [{ key: `pen:${P}`, type: 'penalty', p, g: P }] : [{ key: 'none', type: 'none' }];
+    P && ownBlocked ? [{ key: `pen:${ref(P)}`, type: 'penalty', p: P.p, g: P.g }] : [{ key: 'none', type: 'none' }];
 
   if (rank === '4') {
-    const back = backward();
+    const back = backward(n);
     return back.length ? back : dead();
   }
 
   // Forward moves
-  for (const g of cands) {
-    const gen = genForward(state, p, g, n);
-    if (g === P && gen.ownBlocked) ownBlocked = true;
-    for (const d of gen.dests) moves.push(single('fwd', g, d));
+  for (const r of cands) {
+    const gen = genForward(state, r.p, r.g, n);
+    if (same(r, P) && gen.ownBlocked) ownBlocked = true;
+    for (const d of gen.dests) moves.push(single('fwd', r, d));
   }
   if (rank === '7') {
     for (const a of cands) {
       for (let first = 1; first <= 6; first++) {
-        for (const dA of genForward(state, p, a, first).dests) {
+        for (const dA of genForward(state, a.p, a.g, first).dests) {
           // The first part of a split may not be placed on the fast track.
           if (dA.to.zone === 'main' && isFT(dA.to.idx)) continue;
           const tmp = clone(state);
-          place(tmp, p, a, dA.to, dA.bump);
-          const P2 = priorityFastPeg(tmp, p);
-          const seconds = P2 !== null ? [P2] : [0, 1, 2, 3];
-          for (const b of seconds) {
-            if (b === a) continue;
-            for (const dB of genForward(tmp, p, b, 7 - first).dests) {
+          place(tmp, a.p, a.g, dA.to, dA.bump);
+          const P2 = priorityFastRef(tmp, p);
+          for (const b of P2 ? [P2] : all) {
+            if (same(b, a)) continue;
+            for (const dB of genForward(tmp, b.p, b.g, 7 - first).dests) {
               moves.push({
-                key: `m:fwd:${a}>${posKey(dA.to)}|${b}>${posKey(dB.to)}`, type: 'move', dir: 'fwd',
+                key: `m:fwd:${ref(a)}>${posKey(dA.to)}|${ref(b)}>${posKey(dB.to)}`, type: 'move', dir: 'fwd',
                 parts: [
-                  { p, g: a, to: dA.to, path: dA.path, bump: dA.bump },
-                  { p, g: b, to: dB.to, path: dB.path, bump: dB.bump },
+                  { p: a.p, g: a.g, to: dA.to, path: dA.path, bump: dA.bump },
+                  { p: b.p, g: b.g, to: dB.to, path: dB.path, bump: dB.bump },
                 ],
               });
             }
@@ -386,22 +451,26 @@ export function legalMoves(state: GameState, cardId: number): Move[] {
       }
     }
   }
+  // House rule: a Joker may step one space backward instead.
+  if (rank === 'JK' && state.rules.jokerBackOne === true) moves.push(...backward(1));
 
   // Alternative effects
-  if (P === null && (rank === 'A' || rank === 'JK' || rank === '6')) {
-    const g = pl.pegs.findIndex((x) => x.zone === 'pen');
-    if (g >= 0) {
-      const to: Peg = { zone: 'main', idx: penExit(pl.seat), fast: false };
-      const land = landing(state, p, to);
-      if (land.ok) moves.push({ key: 'x', type: 'exit', p, g, to, path: [{ zone: 'main', idx: to.idx }], bump: land.bump });
+  if (!P && (rank === 'A' || rank === 'JK' || rank === '6')) {
+    for (const o of team) {
+      const q = state.players[o], g = q.pegs.findIndex((x) => x.zone === 'pen');
+      if (g < 0) continue;
+      const to: Peg = { zone: 'main', idx: penExit(q.seat), fast: false };
+      const land = landing(state, o, to);
+      if (land.ok) moves.push({ key: o === p ? 'x' : `x:${o}`, type: 'exit', p: o, g, to, path: [{ zone: 'main', idx: to.idx }], bump: land.bump });
     }
   }
-  if (P === null && (rank === 'K' || rank === 'Q' || rank === 'J')) {
-    const g = pl.pegs.findIndex((x) => x.zone === 'bull');
-    if (g >= 0) {
-      const to: Peg = { zone: 'main', idx: ftIndex(pl.seat), fast: false };
-      const land = landing(state, p, to);
-      if (land.ok) moves.push({ key: `b:${g}`, type: 'bullExit', p, g, to, path: [{ zone: 'main', idx: to.idx }], bump: land.bump });
+  if (!P && (rank === 'K' || rank === 'Q' || rank === 'J')) {
+    for (const o of team) {
+      const q = state.players[o], g = q.pegs.findIndex((x) => x.zone === 'bull');
+      if (g < 0) continue;
+      const to: Peg = { zone: 'main', idx: ftIndex(q.seat), fast: false };
+      const land = landing(state, o, to);
+      if (land.ok) moves.push({ key: `b:${ref({ p: o, g })}`, type: 'bullExit', p: o, g, to, path: [{ zone: 'main', idx: to.idx }], bump: land.bump });
     }
   }
   if (rank === 'J') {
@@ -413,8 +482,8 @@ export function legalMoves(state: GameState, cardId: number): Move[] {
       for (let j = i + 1; j < onBoard.length; j++) {
         const a = onBoard[i], b = onBoard[j];
         if (a.p === b.p) continue;
-        if (state.rules.jackSwapNeedsOwnPeg && a.p !== p && b.p !== p) continue;
-        if (P !== null && !((a.p === p && a.g === P) || (b.p === p && b.g === P))) continue;
+        if (state.rules.jackSwapNeedsOwnPeg && !team.includes(a.p) && !team.includes(b.p)) continue;
+        if (P && !same(a, P) && !same(b, P)) continue;
         moves.push({ key: `s:${a.p}.${a.g}-${b.p}.${b.g}`, type: 'swap', a, b });
       }
     }
@@ -422,9 +491,9 @@ export function legalMoves(state: GameState, cardId: number): Move[] {
   if (moves.length) return moves;
 
   // A fast-track peg stopped by one of its own colour goes back to the pen.
-  if (P !== null && ownBlocked) return dead();
+  if (P && ownBlocked) return dead();
   // Otherwise, when nothing can go forward, a peg must go backward by the card's value.
-  const back = backward();
+  const back = backward(n);
   return back.length ? back : dead();
 }
 
@@ -446,8 +515,9 @@ export function applyMove(prev: GameState, cardId: number, moveKey: string): Gam
     case 'swap': {
       const A = state.players[move.a.p].pegs[move.a.g];
       const B = state.players[move.b.p].pegs[move.b.g];
-      const a: Peg = { zone: B.zone, idx: B.idx, fast: false };
-      const b: Peg = { zone: A.zone, idx: A.idx, fast: false };
+      // A peg swapped onto a corner is on the fast track, just as if it had moved there.
+      const a: Peg = { zone: B.zone, idx: B.idx, ...(B.zone === 'main' ? cornerFlags(state, state.players[move.a.p].seat, B.idx) : { fast: false }) };
+      const b: Peg = { zone: A.zone, idx: A.idx, ...(A.zone === 'main' ? cornerFlags(state, state.players[move.b.p].seat, A.idx) : { fast: false }) };
       state.players[move.a.p].pegs[move.a.g] = a;
       state.players[move.b.p].pegs[move.b.g] = b;
       break;
@@ -456,7 +526,9 @@ export function applyMove(prev: GameState, cardId: number, moveKey: string): Gam
     case 'none': break;
   }
 
-  if (pl.pegs.every((x) => x.zone === 'home')) { state.winner = p; return state; }
+  // A side wins when every peg of every player on it is home.
+  const side = mates(state, p);
+  if (side.every((o) => state.players[o].pegs.every((x) => x.zone === 'home'))) { state.winner = p; state.winners = side; return state; }
   if (PLAY_AGAIN.has(card.rank)) {
     if (pl.hand.length === 0) drawTo(state, p, HAND_SIZE);
   } else {
@@ -469,12 +541,12 @@ export function applyMove(prev: GameState, cardId: number, moveKey: string): Gam
 /** What one player is allowed to see: other players' hands and all draw piles are hidden. */
 export function viewFor(state: GameState, viewer: number) {
   return {
-    ...clone({ rules: state.rules, turn: state.turn, winner: state.winner, cuts: state.cuts, moveCount: state.moveCount }),
+    ...clone({ rules: state.rules, teams: state.teams, double: !!state.double, colors: state.colors || null, botLevel: state.botLevel || 'medium', turn: state.turn, winner: state.winner, winners: state.winners, cuts: state.cuts, moveCount: state.moveCount }),
     players: state.players.map((pl, i) => ({
       seat: pl.seat, name: pl.name, bot: pl.bot, pegs: clone(pl.pegs),
       handCount: pl.hand.length, deckCount: pl.deck.length,
       lastDiscard: pl.discard.length ? pl.discard[pl.discard.length - 1] : null,
-      hand: i === viewer ? clone(pl.hand) : null,
+      hand: i === viewer || (state.double && mates(state, viewer).includes(i)) ? clone(pl.hand) : null,
     })),
   };
 }
@@ -494,34 +566,133 @@ function remaining(peg: Peg, seat: number): number {
 }
 
 export function evaluate(state: GameState, p: number): number {
-  if (state.winner === p) return 10000;
+  if (state.winner !== null) return state.winners.includes(p) ? 10000 : -10000;
+  const side = mates(state, p);
   let mine = 0, theirs = 0;
   state.players.forEach((pl, i) => {
     const sum = pl.pegs.reduce((s, peg) => s + remaining(peg, pl.seat), 0);
-    if (i === p) mine = sum; else theirs += sum;
+    if (side.includes(i)) mine += sum; else theirs += sum;
   });
-  return -mine + (0.6 * theirs) / Math.max(1, state.players.length - 1);
+  return -mine / side.length + (0.6 * theirs) / Math.max(1, state.players.length - side.length);
 }
 
-/** One-step lookahead: the card and move that leave the bot best off. */
-export function chooseBotMove(state: GameState): { cardId: number; move: Move } {
+/** How exposed a side's pegs are: each opponent peg that could land on one of them with a single card. */
+function danger(state: GameState, side: number[]): number {
+  let total = 0;
+  for (const i of side) {
+    const pl = state.players[i];
+    for (const peg of pl.pegs) {
+      if (peg.zone !== 'main') continue;
+      const stake = 95 - remaining(peg, pl.seat); // what a trip back to the pen would cost
+      state.players.forEach((op, oi) => {
+        if (side.includes(oi)) return;
+        for (const q of op.pegs) {
+          if (q.zone !== 'main') continue;
+          const behind = wrap(peg.idx - q.idx);
+          if ((behind >= 1 && behind <= 10 && behind !== 4) || wrap(q.idx - peg.idx) === 4) total += stake;
+        }
+      });
+    }
+  }
+  return total;
+}
+
+/** The hard bot's view: its own progress, everyone else's, the leader in particular, and how exposed it is. */
+function evaluateHard(state: GameState, p: number): number {
+  if (state.winner !== null) return state.winners.includes(p) ? 10000 : -10000;
+  const side = mates(state, p);
+  const sums = new Map<number, number>(); // remaining distance per opposing side
+  let mine = 0, theirs = 0;
+  state.players.forEach((pl, i) => {
+    const sum = pl.pegs.reduce((a, peg) => a + remaining(peg, pl.seat), 0);
+    if (side.includes(i)) { mine += sum; return; }
+    theirs += sum;
+    const key = state.teams ? state.teams[i] : i;
+    sums.set(key, (sums.get(key) || 0) + sum);
+  });
+  const others = Math.max(1, state.players.length - side.length);
+  const leader = Math.min(...sums.values()); // the opponent closest to winning
+  return -mine / side.length + (0.75 * theirs) / others + (0.35 * leader) / side.length - (0.045 * danger(state, side)) / side.length;
+}
+
+const opensPenRank = (r: Rank) => r === 'A' || r === 'JK' || r === '6';
+
+/**
+ * The card and move a computer player makes.
+ *   easy:   thinks only about moving its own pegs, plays loosely, and avoids bumping people
+ *   medium: picks the move that leaves it best placed right now
+ *   hard:   also plans through "play again" cards, keeps its pegs out of reach, and goes after the leader
+ */
+export function chooseBotMove(state: GameState, level?: BotLevel): { cardId: number; move: Move } {
+  const lvl: BotLevel = level || state.botLevel || 'medium';
   const p = state.turn;
   const pl = state.players[p];
   const penCount = pl.pegs.filter((x) => x.zone === 'pen').length;
-  let best: { cardId: number; move: Move } | null = null;
-  let bestScore = -Infinity;
-  const seen = new Set<Rank>();
-  for (const card of pl.hand) {
-    if (seen.has(card.rank)) continue;
-    seen.add(card.rank);
-    for (const move of legalMoves(state, card.id)) {
-      let score = evaluate(applyMove(state, card.id, move.key), p);
-      if (PLAY_AGAIN.has(card.rank)) score += 1;
-      const opensPen = card.rank === 'A' || card.rank === 'JK' || card.rank === '6';
-      if (opensPen && move.type !== 'exit' && penCount > 0) score -= 6;
-      if (move.type === 'none') score -= opensPen ? 8 : 0.5;
-      if (score > bestScore) { bestScore = score; best = { cardId: card.id, move }; }
+  const side = mates(state, p);
+
+  type Option = { cardId: number; rank: Rank; move: Move; next: GameState; score: number };
+  const options = (st: GameState, evalFn: (s: GameState) => number): Option[] => {
+    const out: Option[] = [];
+    const seen = new Set<Rank>();
+    const pens = st.players[p].pegs.filter((x) => x.zone === 'pen').length;
+    for (const card of st.players[p].hand) {
+      if (seen.has(card.rank)) continue;
+      seen.add(card.rank);
+      for (const move of legalMoves(st, card.id)) {
+        const next = applyMove(st, card.id, move.key);
+        let score = evalFn(next);
+        if (PLAY_AGAIN.has(card.rank)) score += 1;
+        if (opensPenRank(card.rank) && move.type !== 'exit' && pens > 0) score -= 6; // keep the cards that open the pen
+        if (move.type === 'none') score -= opensPenRank(card.rank) ? 8 : 0.5;
+        out.push({ cardId: card.id, rank: card.rank, move, next, score });
+      }
     }
+    return out;
+  };
+
+  if (lvl === 'easy') {
+    // Plays whichever card comes to hand and moves almost at random. It likes getting a peg out, and it avoids bumping.
+    let best: { cardId: number; move: Move } | null = null, bestScore = -Infinity;
+    const seen = new Set<Rank>();
+    for (const card of pl.hand) {
+      if (seen.has(card.rank)) continue;
+      seen.add(card.rank);
+      const liking = Math.random() * 60; // how much it fancies this card today
+      for (const move of legalMoves(state, card.id)) {
+        const bumps = move.type === 'move' ? move.parts.some((x) => x.bump) : move.type === 'exit' || move.type === 'bullExit' ? !!move.bump : false;
+        const intoHome = move.type === 'move' && move.parts.some((x) => x.to.zone === 'home');
+        const score = liking + Math.random() * 60 + (move.type === 'exit' ? 35 : 0) + (intoHome ? 25 : 0) - (bumps ? 45 : 0) - (move.type === 'swap' ? 40 : 0) - (move.type === 'none' || move.type === 'penalty' ? 70 : 0);
+        if (score > bestScore) { bestScore = score; best = { cardId: card.id, move }; }
+      }
+    }
+    return best!;
   }
-  return best!;
+
+  if (lvl === 'medium') {
+    const opts = options(state, (s) => evaluate(s, p));
+    let best = opts[0];
+    for (const o of opts) if (o.score > best.score) best = o;
+    return { cardId: best.cardId, move: best.move };
+  }
+
+  // hard: look ahead through its own "play again" cards (the cards it will still hold are known)
+  const evalFn = (s: GameState) => evaluateHard(s, p);
+  const follow = (st: GameState, depth: number): number => {
+    const opts = options(st, evalFn).sort((a, b) => b.score - a.score);
+    if (!opts.length) return evalFn(st);
+    let best = -Infinity;
+    for (const o of opts.slice(0, 3)) {
+      const more = depth > 0 && PLAY_AGAIN.has(o.rank) && o.next.winner === null && o.next.turn === p && o.next.players[p].hand.length > 0 && o.next.players[p].hand.length < HAND_SIZE;
+      best = Math.max(best, more ? follow(o.next, depth - 1) + 1 : o.score);
+    }
+    return best;
+  };
+  const first = options(state, evalFn).sort((a, b) => b.score - a.score);
+  let best = first[0], bestScore = -Infinity;
+  first.forEach((o, i) => {
+    const more = i < 6 && PLAY_AGAIN.has(o.rank) && o.next.winner === null && o.next.turn === p && o.next.players[p].hand.length > 0 && o.next.players[p].hand.length < HAND_SIZE;
+    const score = more ? follow(o.next, 1) + 1 : o.score;
+    if (score > bestScore) { bestScore = score; best = o; }
+  });
+  return { cardId: best.cardId, move: best.move };
 }

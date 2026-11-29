@@ -1,0 +1,19 @@
+{
+  "name": "fasttrack-server",
+  "version": "0.1.0",
+  "description": "Fast Track game server",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node --no-warnings server.mjs",
+    "dev": "DEV_MODE=1 node --no-warnings server.mjs"
+  },
+  "dependencies": {
+    "jose": "^5.10.0",
+    "nodemailer": "^10.6.1",
+    "ws": "^8.23.0"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  }
+}

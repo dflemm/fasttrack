@@ -1,6 +1,6 @@
 // Bundles the rules engine and inlines it into the preview page.
 import { buildSync } from 'esbuild';
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +9,8 @@ const out = buildSync({
   entryPoints: [join(root, 'engine/src/engine.ts')], bundle: true, format: 'iife', globalName: 'FT',
   minify: true, write: false, target: 'es2019',
 });
+// Home-screen and tab icons are embedded so the single page carries them. Make them with preview/make_icons.py.
+const icon = (name) => { const f = join(root, 'icons', name); return existsSync(f) ? 'data:image/png;base64,' + readFileSync(f).toString('base64') : 'data:,'; };
 const esc = (x) => x.replace(/<\/script/g, '<\\/script');
 const js = esc(out.outputFiles[0].text);
 // PeerJS (MIT) makes the direct browser-to-browser connection for games with friends.
@@ -16,7 +18,10 @@ const peer = esc(buildSync({
   stdin: { contents: "import { Peer } from 'peerjs'; window.Peer = Peer;", resolveDir: root }, bundle: true, format: 'iife',
   minify: true, write: false, target: 'es2019', legalComments: 'none',
 }).outputFiles[0].text);
-const html = readFileSync(join(root, 'preview/template.html'), 'utf8').replace('/*ENGINE*/', () => js).replace('/*PEER*/', () => peer);
+const html = readFileSync(join(root, 'preview/template.html'), 'utf8').replace('/*ENGINE*/', () => js).replace('/*PEER*/', () => peer)
+  .replace('/*ICON64*/', () => icon('icon-64.png')).replace('/*ICON180*/', () => icon('icon-180.png'));
+// The same rules engine, as a module the game server imports.
+buildSync({ entryPoints: [join(root, 'engine/src/engine.ts')], bundle: true, format: 'esm', platform: 'node', target: 'node20', outfile: join(root, 'server/engine.mjs') });
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/index.html'), html);
 writeFileSync(join(root, 'index.html'), html); // the copy GitHub Pages serves
