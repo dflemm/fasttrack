@@ -111,6 +111,18 @@ In Android Studio: build a signed app bundle and upload it to a closed testing t
 - Clear the name "Fast Track" with a trademark search or attorney before submitting.
 - Screenshots, icon, description and age rating.
 
+## 8. Promo codes for friends and family
+
+A promo code gives one player every premium feature (all boards, and no ads once ads exist).
+
+1. Server settings: `ADMIN_KEY` = a private password of 20 or more characters. Keep it to yourself.
+2. Open `https://YOUR-SERVER/admin`, type that key, write who the code is for, and press **Create a code**.
+3. Send the code (it looks like `FT-ABCD-EFGH`). They open the game, go to **Account**, **Premium**, and enter it.
+
+Each code works once and stays with that player's account. The page lists every code and who used it, and
+**Cancel** takes premium away again. Ask people to sign in (email, Apple or Google) so the code follows them
+to a new phone; a code used as a guest moves into their account when they sign in.
+
 ## What has and has not been tested
 
 Tested here with real browsers against a local server: guest accounts, email sign-in (in test mode, where

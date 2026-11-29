@@ -37,7 +37,7 @@ async def main():
     db = os.path.join(ROOT, 'build', 'test.db')
     for f in (db, db + '-wal', db + '-shm'):
         if os.path.exists(f): os.remove(f)
-    srv = subprocess.Popen(['node', '--no-warnings', 'server.mjs'], cwd=os.path.join(ROOT, 'server'), env={**os.environ, 'DEV_MODE': '1', 'DB_FILE': db, 'PORT': '8787'}, stdout=subprocess.DEVNULL)
+    srv = subprocess.Popen(['node', '--no-warnings', 'server.mjs'], cwd=os.path.join(ROOT, 'server'), env={**os.environ, 'DEV_MODE': '1', 'DB_FILE': db, 'PORT': '8787', 'ADMIN_KEY': 'test-admin-key-0123456789'}, stdout=subprocess.DEVNULL)
     await asyncio.sleep(1.5)
     try:
         async with async_playwright() as p:
@@ -108,6 +108,17 @@ async def main():
             await A.evaluate("document.getElementById('newBtn').click()"); await A.wait_for_timeout(300)
             if await A.locator('#leaveDlg[open]').count(): await A.click('#leaveGo'); await A.wait_for_timeout(800)
             await A.evaluate("document.getElementById('homeAccount').click()"); await A.wait_for_timeout(500)
+            # promo codes: made on the admin page's API, used once in the game, then cancelled
+            adm = "(p, m, b, k) => fetch(p, {method: m, headers: {'content-type': 'application/json', 'x-admin-key': k}, body: b ? JSON.stringify(b) : undefined}).then(async r => [r.status, await r.json()])"
+            bad = await A.evaluate("(%s)('/admin/promo', 'POST', {note: 'x'}, 'wrong-key')" % adm)
+            made = await A.evaluate("(%s)('/admin/promo', 'POST', {note: 'Aunt Sue'}, 'test-admin-key-0123456789')" % adm); code = made[1]['code']
+            await A.fill('#promoInp', 'nope-1234'); await A.click('#promoGo'); await A.wait_for_timeout(400); wrong = await A.inner_text('#acctMsg')
+            await A.fill('#promoInp', code[:2] + '-' + code[2:6].lower() + '-' + code[6:]); await A.click('#promoGo'); await A.wait_for_function("__ft.account.user.premium === true", timeout=5000)
+            again = await B.evaluate("(c) => fetch('/promo/redeem', {method: 'POST', headers: {'content-type': 'application/json', authorization: 'Bearer ' + __ft.account.token}, body: JSON.stringify({code: c})}).then(async r => [r.status, (await r.json()).error])", code)
+            listed = await A.evaluate("(%s)('/admin/promos', 'GET', null, 'test-admin-key-0123456789')" % adm)
+            print('promo: wrong key', bad[0], '| made', len(code), 'chars | bad code says:', wrong, '| premium', await A.evaluate("[__ft.account.user.premium, __ft.premium]"), '| second player:', again, '| listed:', [(c['note'], c['used_name']) for c in listed[1]['codes']], '| admin page', await A.evaluate("fetch('/admin').then(r => r.status)"))
+            await A.evaluate("(%s)('/admin/promo/revoke', 'POST', {code: '%s'}, 'test-admin-key-0123456789')" % (adm, code))
+            print('promo cancelled: premium now', await A.evaluate("fetch('/me', {headers: {authorization: 'Bearer ' + __ft.account.token}}).then(r => r.json()).then(j => j.user.premium)"))
             old = await A.evaluate("__ft.account.user.id")
             await A.click('#acctDelete'); await A.click('#acctDelete'); await A.wait_for_function("__ft.account.user && __ft.account.user.id !== '%s'" % old, timeout=8000)
             print('account deleted, new guest:', await A.evaluate("[__ft.account.user.signedIn.length, __ft.account.user.friends.length]"), '| B no longer lists them:', await B.evaluate("fetch('/me', {headers: {authorization: 'Bearer ' + __ft.account.token}}).then(r => r.json()).then(j => j.user.friends.length)"))

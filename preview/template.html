@@ -512,6 +512,11 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
       <div class="inline"><button class="btn" id="appleBtn" type="button" hidden>Sign in with Apple</button><div id="googleBtn" hidden></div><button class="btn" id="googleNative" type="button" hidden>Sign in with Google</button></div>
     </div>
     <div class="acctbox">
+      <h3>Premium</h3>
+      <p class="hint" id="premiumText" style="margin:0"></p>
+      <div class="inline" id="promoBox"><input type="text" id="promoInp" maxlength="14" placeholder="Promo code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Promo code" enterkeyhint="done"><button class="btn" id="promoGo" type="button">Use code</button></div>
+    </div>
+    <div class="acctbox">
       <h3>Friends</h3>
       <div class="inline"><span>Your friend code</span><span id="friendCode"></span><button class="btn" id="copyCode" type="button">Copy</button></div>
       <div class="inline"><input type="text" id="friendInp" maxlength="8" placeholder="A friend's code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="A friend's code" enterkeyhint="done"><button class="btn" id="friendAdd" type="button">Add friend</button></div>
@@ -645,8 +650,11 @@ const UI_COLORS = ['page', 'panel', 'ink', 'muted', 'line', 'accent'];
 // ---- which boards a player may use. Two are free; the rest, and the custom board, are paid extras once a store exists. ----
 const STORE_OPEN = false; // while false every board is unlocked. Set true when purchases are wired up; purchases then add ids to "owned".
 let owned = []; try { const o = JSON.parse(localStorage.getItem('ft-owned')); if (Array.isArray(o)) owned = o.map(String); } catch (e) {}
+let premium = false; try { premium = localStorage.getItem('ft-premium') === '1'; } catch (e) {} // set by a promo code (later also by a purchase); remembered for offline starts
 const isFreeBoard = (id) => { const t = THEMES.find((x) => x.id === id); return !!(t && t.free); };
-const ownsBoard = (id) => !STORE_OPEN || isFreeBoard(id) || owned.includes(id);
+const ownsBoard = (id) => !STORE_OPEN || premium || isFreeBoard(id) || owned.includes(id);
+const adFree = () => premium || owned.includes('remove_ads'); // ask this before showing any ad
+function refreshBoards() { for (const id of ['themeSel', 'boardSel']) for (const o of $(id).options) o.disabled = !ownsBoard(o.value); }
 const boardLabel = (t) => t.name + (t.free ? '' : ' \u2605');
 /** The host's board travels with a room so everyone sees the same board and colors. */
 const boardInfo = () => (chosenTheme === 'custom' ? { id: 'custom', base: baseTheme().id, colors: customColors() } : { id: chosenTheme });
@@ -2156,7 +2164,9 @@ function renderAccount() {
   for (const id of ['homeQuick', 'homeGames', 'homeAccount']) $(id).hidden = !on;
   if (!u) return;
   if (!$('nameInp').value) $('nameInp').value = u.name === 'Player' ? '' : u.name;
+  if (premium !== !!u.premium) { premium = !!u.premium; try { localStorage.setItem('ft-premium', premium ? '1' : '0'); } catch (e) {} refreshBoards(); if (!ownsBoard(chosenTheme) && atHome) pickBoard('maple'); }
   if (!$('acctDlg').open) return;
+  $('premiumText').textContent = u.premium ? 'Premium is on: every board is unlocked and there are no ads.' : 'Have a promo code? Enter it here to unlock every premium feature.'; $('promoBox').hidden = !!u.premium;
   if (document.activeElement !== $('acctName')) $('acctName').value = u.name;
   const guest = !u.signedIn.length;
   $('acctWho').textContent = guest ? 'You are playing as a guest. Sign in to keep your friends and results on every device.' : 'Signed in with ' + u.signedIn.map((x) => (x.provider === 'email' ? x.label : x.provider === 'google' ? 'Google' : 'Apple')).join(' and ') + '.';
@@ -2308,6 +2318,8 @@ $('gamesClose').onclick = () => $('gamesDlg').close();
 $('acctClose').onclick = () => $('acctDlg').close();
 $('acctSave').onclick = async () => { try { account.user = (await api('/me', 'POST', { name: $('acctName').value })).user; $('nameInp').value = account.user.name; acctMsg('Name saved.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
 $('copyCode').onclick = async () => { try { await navigator.clipboard.writeText(account.user.friendCode); acctMsg('Friend code copied.'); } catch (e) { acctMsg('Your friend code is ' + account.user.friendCode + '.'); } };
+$('promoGo').onclick = async () => { try { account.user = (await api('/promo/redeem', 'POST', { code: $('promoInp').value })).user; $('promoInp').value = ''; acctMsg('Code accepted. Premium is on.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
+$('promoInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('promoGo').click(); });
 $('friendAdd').onclick = async () => { try { account.user = (await api('/friends', 'POST', { code: $('friendInp').value })).user; $('friendInp').value = ''; acctMsg('Friend added.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
 $('emailSend').onclick = async () => {
   try { const r = await api('/auth/email/start', 'POST', { email: $('emailInp').value }); $('codeBox').hidden = false; acctMsg('We sent a 6-digit code to that address.'); if (r.devCode) $('emailCode').value = r.devCode; $('emailCode').focus({ preventScroll: true }); }
@@ -2394,7 +2406,7 @@ $('againBtn').onclick = () => {
   const cols = S.colors ? Array.from({ length: P }, (_, i) => (dbl ? [S.colors[i], S.colors[i + P]] : [S.colors[i]])) : undefined;
   startLocal(S.players.slice(0, P).map((x) => ({ name: x.name, bot: !!x.bot })), o, cols || defaultColors(P, dbl));
 };
-window.__ft = { get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
+window.__ft = { get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
   get theme() { return theme.id; }, applyTheme, flyTo, newGame, goHome, setSpeed: (v) => { speed = v; } };
 goHome();
 { const m = /^#join-([A-Za-z0-9]{5,6})$/.exec(location.hash); if (m) openNew('modeJoin', m[1].toUpperCase()); } // opened from an invite link

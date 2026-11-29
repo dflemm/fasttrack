@@ -22,6 +22,9 @@ process.on('uncaughtException', (e) => console.error('uncaught exception', e));
 const SECRET = new TextEncoder().encode(env.SESSION_SECRET || 'dev-only-secret');
 const ORIGINS = (env.ALLOWED_ORIGINS || '').split(',').map((s) => s.trim()).filter(Boolean);
 if (!DEV && !ORIGINS.length) console.warn('ALLOWED_ORIGINS is not set: any website can talk to this server. Set it before you launch.');
+// Admin key: lets you create promo codes at /admin. Leave unset to switch that page off.
+const ADMIN_KEY = env.ADMIN_KEY && env.ADMIN_KEY.length >= 20 ? env.ADMIN_KEY : '';
+if (env.ADMIN_KEY && !ADMIN_KEY) console.warn('ADMIN_KEY is shorter than 20 characters, so the promo code page is switched off.');
 const TRUST_PROXY = env.TRUST_PROXY === '1'; // only when the server sits behind your host's proxy; otherwise the header can be faked
 const GOOGLE_IDS = (env.GOOGLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const APPLE_IDS = (env.APPLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -78,7 +81,7 @@ function newUser(name) {
 /** Sign in with a verified identity: return its account, or attach it to the current guest account. */
 function signIn(provider, subject, current, name, label) {
   const found = db.identity(provider, subject);
-  if (found) { const u = db.user(found.user_id); if (u) return u; }
+  if (found) { const u = db.user(found.user_id); if (u) { if (current && current.id !== u.id) db.movePromos(current.id, u.id); return u; } } // a promo code redeemed as a guest follows you into your account
   const u = current || newUser(name);
   db.addIdentity(provider, subject, u.id, label);
   if (name && (u.name === 'Player' || u.name === 'You')) db.rename(u.id, cleanName(name, u.name));
@@ -86,7 +89,7 @@ function signIn(provider, subject, current, name, label) {
 }
 function profile(u) {
   const ids = db.identities(u.id).filter((i) => i.provider !== 'device');
-  return { id: u.id, name: u.name, friendCode: u.code, played: u.played, won: u.won,
+  return { id: u.id, name: u.name, friendCode: u.code, played: u.played, won: u.won, premium: db.isPremium(u.id),
     signedIn: ids.map((i) => ({ provider: i.provider, label: i.label })),
     friends: db.friends(u.id).map((f) => ({ id: f.id, name: f.name, online: online.has(f.id) })),
     providers: { email: true, google: GOOGLE_IDS.length > 0, apple: APPLE_IDS.length > 0 } };
@@ -147,6 +150,11 @@ function notify(userId, title, body, data) {
   for (const t of db.pushTokens(userId)) (t.platform === 'ios' ? pushApple : pushAndroid)(t.token, title, body, data || {}).catch(() => {});
 }
 
+// ---------- promo codes ----------
+const ADMIN_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><title>Promo codes</title>\n<style>body{font:16px/1.4 system-ui,sans-serif;max-width:640px;margin:24px auto;padding:0 14px;color:#1d1a16;background:#f7f3ea}input,button{font:inherit;padding:8px 10px;border-radius:8px;border:1px solid #9a8f7c}button{background:#2e4036;color:#fff;border:0;cursor:pointer}\n.row{display:flex;gap:8px;flex-wrap:wrap;margin:10px 0}.row input{flex:1;min-width:0}table{width:100%;border-collapse:collapse;margin-top:14px;font-size:14px}td,th{text-align:left;padding:6px 4px;border-bottom:1px solid #d8cfbd}code{font-size:17px;font-weight:700}#new{background:#fff;border:1px solid #9a8f7c;border-radius:10px;padding:12px;margin:10px 0}#msg{color:#a3172a;min-height:1.4em}.off{color:#8b8171;text-decoration:line-through}td button{padding:3px 8px;background:#a3172a}</style>\n<h1>Promo codes</h1><p>Each code gives one player every premium feature. A code works once.</p>\n<div class="row"><input id="key" type="password" placeholder="Admin key" autocomplete="current-password" aria-label="Admin key"><button id="load" type="button">Show codes</button></div>\n<div class="row"><input id="note" maxlength="60" placeholder="Who is it for? (only you see this)" aria-label="Note"><button id="make" type="button">Create a code</button></div>\n<p id="msg" role="status"></p><div id="new" hidden>New code: <code id="code"></code> <button id="copy" type="button">Copy</button><br><small>They enter it in the game under Account, Premium.</small></div>\n<table><thead><tr><th>Code</th><th>For</th><th>Used by</th><th></th></tr></thead><tbody id="list"></tbody></table>\n<script>\nconst $ = (id) => document.getElementById(id), show = (c) => c.replace(/^(..)(....)(....)$/, \'$1-$2-$3\');\nasync function call(path, method, body) {\n  const r = await fetch(path, { method, headers: { \'content-type\': \'application/json\', \'x-admin-key\': $(\'key\').value }, body: body ? JSON.stringify(body) : undefined });\n  const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || \'Something went wrong.\'); return j;\n}\nasync function load() {\n  const { codes } = await call(\'/admin/promos\', \'GET\'); $(\'list\').textContent = \'\';\n  for (const c of codes) {\n    const tr = document.createElement(\'tr\'), cell = (t, cls) => { const td = document.createElement(\'td\'); td.textContent = t; if (cls) td.className = cls; tr.appendChild(td); return td; };\n    cell(show(c.code), c.revoked ? \'off\' : \'\'); cell(c.note || \'\'); cell(c.revoked ? \'Cancelled\' : c.used_at ? (c.used_name || \'A player\') + \', \' + new Date(c.used_at).toLocaleDateString() : \'Not used yet\');\n    const last = cell(\'\');\n    if (!c.revoked) { const b = document.createElement(\'button\'); b.type = \'button\'; b.textContent = \'Cancel\'; b.onclick = async () => { if (!confirm(\'Cancel \' + show(c.code) + \'? Whoever used it loses premium.\')) return; try { await call(\'/admin/promo/revoke\', \'POST\', { code: c.code }); await load(); } catch (e) { $(\'msg\').textContent = e.message; } }; last.appendChild(b); }\n    $(\'list\').appendChild(tr);\n  }\n}\nconst run = (fn) => async () => { $(\'msg\').textContent = \'\'; try { await fn(); } catch (e) { $(\'msg\').textContent = e.message; } };\n$(\'load\').onclick = run(load);\n$(\'make\').onclick = run(async () => { const { code } = await call(\'/admin/promo\', \'POST\', { note: $(\'note\').value }); $(\'code\').textContent = show(code); $(\'new\').hidden = false; $(\'note\').value = \'\'; await load(); });\n$(\'copy\').onclick = () => navigator.clipboard && navigator.clipboard.writeText($(\'code\').textContent);\n</script></html>';
+const cleanPromo = (v) => String(v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 16);
+const adminOk = (req) => { if (!ADMIN_KEY) return false; const a = crypto.createHash('sha256').update(String(req.headers['x-admin-key'] || '')).digest(), b = crypto.createHash('sha256').update(ADMIN_KEY).digest(); return crypto.timingSafeEqual(a, b); };
+
 // ---------- HTTP ----------
 const SAFE = { 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'strict-transport-security': 'max-age=31536000; includeSubDomains' };
 const json = (res, status, body) => { res.writeHead(status, { ...SAFE, 'content-type': 'application/json', 'cache-control': 'no-store' }); res.end(JSON.stringify(body)); };
@@ -159,12 +167,14 @@ function readBody(req) {
   });
 }
 const originOk = (o) => !o || ORIGINS.length === 0 || ORIGINS.includes(o);
+/** The game page served by this server itself is always allowed to talk to it. */
+const ownPage = (o, req) => { try { return !!o && new URL(o).host === req.headers.host; } catch (e) { return false; } };
 /** The caller's address. The forwarded header is believed only behind a proxy you trust; the last entry is the one that proxy added. */
 const ipOf = (req) => (TRUST_PROXY && req.headers['x-forwarded-for'] ? String(req.headers['x-forwarded-for']).split(',').pop().trim() : req.socket.remoteAddress || '');
 
 const server = http.createServer(async (req, res) => {
   const origin = req.headers.origin;
-  if (origin && originOk(origin)) { res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'origin'); }
+  if (origin && (originOk(origin) || ownPage(origin, req))) { res.setHeader('access-control-allow-origin', origin); res.setHeader('vary', 'origin'); }
   res.setHeader('access-control-allow-headers', 'content-type, authorization');
   res.setHeader('access-control-allow-methods', 'GET, POST, DELETE, OPTIONS');
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
@@ -176,7 +186,28 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { ...SAFE, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',
         'content-security-policy': "frame-ancestors 'none'; base-uri 'self'; object-src 'none'; form-action 'self'" }); return fs.createReadStream(WEB_FILE).pipe(res);
     }
-    if (origin && !originOk(origin)) return fail(res, 403, 'This site is not allowed to use the server.');
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) {
+      // The promo code page. It only answers requests that come from the page itself and carry the admin key.
+      if (!ADMIN_KEY) return fail(res, 404, 'Not found.');
+      if (route === 'GET /admin') { res.writeHead(200, { ...SAFE, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-frame-options': 'DENY', 'content-security-policy': "default-src 'self' 'unsafe-inline'; frame-ancestors 'none'" }); return res.end(ADMIN_PAGE); }
+      if (origin && new URL(origin).host !== req.headers.host) return fail(res, 403, 'Not allowed.');
+      if (limited('admin:' + ip, 30, 600000)) return fail(res, 429, 'Too many tries. Wait ten minutes.');
+      if (!adminOk(req)) return fail(res, 401, 'That admin key is not right.');
+      if (route === 'GET /admin/promos') return json(res, 200, { codes: db.promos() });
+      const body = req.method === 'POST' ? await readBody(req) : {};
+      if (route === 'POST /admin/promo') {
+        let code; do { code = 'FT' + randomCode(8); } while (db.promo(code));
+        db.createPromo(code, String(body.note || '').replace(/[\u0000-\u001f<>]/g, '').trim().slice(0, 60));
+        return json(res, 200, { code });
+      }
+      if (route === 'POST /admin/promo/revoke') {
+        const p = db.promo(cleanPromo(body.code)); if (!p) return fail(res, 404, 'No such code.');
+        db.revokePromo(p.code);
+        return json(res, 200, { ok: true });
+      }
+      return fail(res, 404, 'Not found.');
+    }
+    if (origin && !originOk(origin) && !ownPage(origin, req)) return fail(res, 403, 'This site is not allowed to use the server.');
     const body = req.method === 'POST' ? await readBody(req) : {};
     const me = await userFromToken((req.headers.authorization || '').replace(/^Bearer /i, ''));
     const reply = async (u) => json(res, 200, { token: await session(u.id), user: profile(u) });
@@ -238,6 +269,14 @@ const server = http.createServer(async (req, res) => {
       for (const ws of online.get(me.id) || []) { try { ws.close(); } catch (e) {} }
       db.deleteUser(me.id);
       return json(res, 200, { deleted: true });
+    }
+    if (route === 'POST /promo/redeem') {
+      if (limited('promo:' + me.id, 8, 3600000) || limited('promoip:' + ip, 30, 3600000)) return fail(res, 429, 'Too many tries. Wait an hour and try again.');
+      const p = db.promo(cleanPromo(body.code));
+      if (!p || p.revoked) return fail(res, 404, 'That code is not valid. Check it and try again.');
+      if (p.used_by && p.used_by !== me.id) return fail(res, 409, 'That code has already been used.');
+      if (!p.used_by && !db.redeemPromo(p.code, me.id)) return fail(res, 409, 'That code has already been used.');
+      return json(res, 200, { user: profile(me) });
     }
     if (route === 'POST /friends') {
       if (limited('friend:' + me.id, 20, 60000)) return fail(res, 429, 'Too many tries. Wait a minute.');
@@ -426,7 +465,7 @@ function formQuickMatch() {
   if (queue.length) queueTimer = setTimeout(formQuickMatch, 12000);
 }
 
-const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024, verifyClient: (info) => originOk(info.origin) });
+const wss = new WebSocketServer({ server, path: '/ws', maxPayload: 16 * 1024, verifyClient: (info) => originOk(info.origin) || ownPage(info.origin, info.req) });
 const perIp = new Map(); // open connections per address
 wss.on('connection', (ws, req) => {
   ws.user = null; ws.room = null; ws.alive = true; const ip = ipOf(req);

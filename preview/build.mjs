@@ -24,5 +24,13 @@ const html = readFileSync(join(root, 'preview/template.html'), 'utf8').replace('
 buildSync({ entryPoints: [join(root, 'engine/src/engine.ts')], bundle: true, format: 'esm', platform: 'node', target: 'node20', outfile: join(root, 'server/engine.mjs') });
 mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/index.html'), html);
-writeFileSync(join(root, 'index.html'), html); // the copy GitHub Pages serves
+// The published copy (GitHub Pages, and the page the game server itself serves) is pointed at your game server.
+// The address comes from site.json in the repository root; dist/index.html stays serverless for the preview.
+let serverUrl = '';
+try { serverUrl = String(JSON.parse(readFileSync(join(root, 'site.json'), 'utf8')).serverUrl || ''); } catch (e) {}
+if (serverUrl && !/^(same|https:\/\/[a-z0-9.-]+(:\d+)?)$/i.test(serverUrl)) throw new Error('site.json: serverUrl must look like https://your-app.fly.dev');
+const marker = "const SERVER_URL = '';";
+if (!html.includes(marker)) throw new Error('SERVER_URL line not found in template');
+writeFileSync(join(root, 'index.html'), html.replace(marker, () => `const SERVER_URL = ${JSON.stringify(serverUrl)};`));
+if (serverUrl) console.log('index.html uses the game server at', serverUrl);
 console.log('dist/index.html', (html.length / 1024).toFixed(1) + ' KB');

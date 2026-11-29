@@ -1,2 +1,8 @@
-fly.toml
+node_modules
+server/node_modules
+build
+dist
+app
+*.db
+.env
 .git

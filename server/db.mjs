@@ -18,6 +18,8 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS room_members (code TEXT NOT NULL, user_id TEXT NOT NULL, PRIMARY KEY (code, user_id));
     CREATE TABLE IF NOT EXISTS versus (a TEXT NOT NULL, b TEXT NOT NULL, games INTEGER NOT NULL DEFAULT 0, a_won INTEGER NOT NULL DEFAULT 0, b_won INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (a, b));
     CREATE INDEX IF NOT EXISTS room_members_user ON room_members (user_id);
+    CREATE TABLE IF NOT EXISTS promo (code TEXT PRIMARY KEY, note TEXT, created INTEGER NOT NULL, used_by TEXT, used_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0);
+    CREATE INDEX IF NOT EXISTS promo_user ON promo (used_by);
   `);
   // Columns added after the first release are added here, so an existing database upgrades itself.
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
@@ -33,11 +35,19 @@ export function openDb(file) {
     user: (id) => one('SELECT * FROM users WHERE id = ?', id),
     userByCode: (code) => one('SELECT * FROM users WHERE code = ?', code),
     createUser: (u) => run('INSERT INTO users (id, name, code, created) VALUES (?, ?, ?, ?)', u.id, u.name, u.code, Date.now()),
+    // Promo codes: each code gives one account every premium feature, until it is revoked.
+    createPromo: (code, note) => run('INSERT INTO promo (code, note, created) VALUES (?, ?, ?)', code, note || null, Date.now()),
+    promo: (code) => one('SELECT * FROM promo WHERE code = ?', code),
+    redeemPromo: (code, userId) => run('UPDATE promo SET used_by = ?, used_at = ? WHERE code = ? AND used_by IS NULL AND revoked = 0', userId, Date.now(), code).changes > 0,
+    revokePromo: (code) => run('UPDATE promo SET revoked = 1 WHERE code = ?', code).changes > 0,
+    promos: () => all('SELECT p.code, p.note, p.created, p.used_at, p.revoked, u.name AS used_name FROM promo p LEFT JOIN users u ON u.id = p.used_by ORDER BY p.created DESC LIMIT 500'),
+    isPremium: (userId) => !!one('SELECT 1 AS x FROM promo WHERE used_by = ? AND revoked = 0', userId),
+    movePromos: (from, to) => run('UPDATE promo SET used_by = ? WHERE used_by = ?', to, from),
     touch: (id, t) => run('UPDATE users SET seen = ? WHERE id = ?', t, id),
     bumpEpoch: (id) => run('UPDATE users SET epoch = epoch + 1 WHERE id = ?', id),
     /** Remove guest accounts (no sign-in attached, no friends) that have not been used since `before`. */
     sweepGuests: (before) => run(`DELETE FROM users WHERE created < ? AND seen < ? AND id NOT IN (SELECT user_id FROM identities) AND id NOT IN (SELECT a FROM friends)
-      AND id NOT IN (SELECT user_id FROM room_members)`, before, before),
+      AND id NOT IN (SELECT user_id FROM room_members) AND id NOT IN (SELECT used_by FROM promo WHERE used_by IS NOT NULL)`, before, before),
     sweepCodes: (t) => run('DELETE FROM email_codes WHERE expires < ?', t),
     rename: (id, name) => run('UPDATE users SET name = ? WHERE id = ?', name, id),
     setApple: (id, refresh, client) => run('UPDATE users SET apple_refresh = ?, apple_client = ? WHERE id = ?', refresh, client, id),
