@@ -357,7 +357,7 @@ function legalMoves(state, cardId) {
     for (const o of team) {
       const q = state.players[o], g = q.pegs.findIndex((x) => x.zone === "bull");
       if (g < 0) continue;
-      const to = { zone: "main", idx: ftIndex(q.seat), fast: false };
+      const to = { zone: "main", idx: ftIndex(q.seat), ...cornerFlags(state, q.seat, ftIndex(q.seat)) };
       const land = landing(state, o, to);
       if (land.ok) moves.push({ key: `b:${ref({ p: o, g })}`, type: "bullExit", p: o, g, to, path: [{ zone: "main", idx: to.idx }], bump: land.bump });
     }

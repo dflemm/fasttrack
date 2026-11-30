@@ -318,7 +318,7 @@ const server = http.createServer(async (req, res) => {
       db.leaveRoomForGood(code, me.id);
       if (!room.members.length) { clearTimeout(room.botT); clearTimeout(room.clockT); room.done = true; saveRoom(room); rooms.delete(code); return json(res, 200, { left: true, closed: true }); }
       if (room.owner === me.id) room.owner = room.members[0].id;
-      for (const o of room.members) send(o.ws, { t: 'sync', view: E.viewFor(room.state, o.idx), you: o.idx, code: room.code, board: room.opts.board || null });
+      for (const o of room.members) send(o.ws, { t: 'sync', view: E.viewFor(room.state, o.idx), you: o.idx, code: room.code, board: room.opts.board || null, away: awaySeats(room) });
       saveRoom(room); advance(room);
       return json(res, 200, { left: true, closed: false });
     }
@@ -441,22 +441,39 @@ function advance(room) {
     // The player whose turn it is has dropped: give them a few seconds to come back, then a bot plays the card.
     if (!anyoneHere && now() - room.idleSince > ABANDON_MS) { room.done = true; saveRoom(room); rooms.delete(room.code); return; }
     const n = st.moveCount;
-    room.botT = setTimeout(() => { if (room.state.moveCount !== n) return; const again = room.members.find((m) => seatsOf(room, m).includes(turn)); if (again && again.ws) advance(room); else botPlay(room, true); }, 8000);
+    // The first time, wait a little in case it was only a hiccup. After that the bot plays at a normal pace until they are back.
+    room.botT = setTimeout(() => { if (room.state.moveCount !== n) return; const again = room.members.find((m) => seatsOf(room, m).includes(turn)); if (again && again.ws) advance(room); else { if (again) again.away = true; botPlay(room, true); } }, member.away ? 1500 : 8000);
   } else if (room.notified !== st.moveCount) {
     room.notified = st.moveCount; // at your own pace: tell them once, then wait as long as it takes
     notify(member.id, 'Your turn in Fast Track', `It is your move against ${st.players.filter((_, i) => i !== turn).map((p) => p.name).slice(0, 3).join(', ')}.`, { code: room.code });
   }
 }
-function leaveRoom(ws) {
+/** Seats whose player is not connected right now. Everyone at the table is told, so they can see a bot is standing in. */
+const awaySeats = (room) => (room.started && room.state ? room.members.filter((m) => !m.ws && m.idx >= 0).flatMap((m) => seatsOf(room, m)) : []);
+function presence(room) { const seats = awaySeats(room); for (const m of room.members) send(m.ws, { t: 'away', seats }); }
+/** Take someone out of a room that has not started. If it was the host, the room closes. */
+function dropMember(room, m) {
+  clearTimeout(m.goneT);
+  room.members = room.members.filter((x) => x !== m);
+  if (m.id === room.owner || room.members.length === 0) { for (const o of room.members) { send(o.ws, { t: 'reject', why: 'The host closed the room.' }); if (o.ws) o.ws.room = null; } rooms.delete(room.code); }
+  else lobby(room);
+}
+/** `dropped` means the link was lost rather than the player choosing to leave. */
+function leaveRoom(ws, dropped) {
   const room = ws.room; if (!room) return;
   ws.room = null;
   const m = room.members.find((x) => x.ws === ws); if (!m) return;
   m.ws = null;
   if (!room.started) {
-    room.members = room.members.filter((x) => x !== m);
-    if (m.id === room.owner || room.members.length === 0) { for (const o of room.members) { send(o.ws, { t: 'reject', why: 'The host closed the room.' }); if (o.ws) o.ws.room = null; } rooms.delete(room.code); }
-    else lobby(room);
-  } else if (!room.done && seatsOf(room, m).includes(room.state.turn)) advance(room);
+    if (!dropped) return dropMember(room, m);
+    // A lost link in the waiting room: keep the seat (and the room, if this is the host) for a short while so they can get back in.
+    clearTimeout(m.goneT);
+    m.goneT = setTimeout(() => { if (!m.ws && rooms.get(room.code) === room && !room.started && room.members.includes(m)) dropMember(room, m); }, 45000);
+    m.goneT.unref();
+  } else {
+    presence(room);
+    if (!room.done && seatsOf(room, m).includes(room.state.turn)) advance(room);
+  }
 }
 function joinRoom(ws, code) {
   if (limited('join:' + ws.user.id, 15, 60000) || limited('joinip:' + ws.ip, 60, 60000)) return send(ws, { t: 'reject', why: 'Too many tries. Wait a minute and try again.' });
@@ -464,14 +481,14 @@ function joinRoom(ws, code) {
   if (!room || room.done) return send(ws, { t: 'reject', why: 'No open room has that code. Check the code, and that the host still has the room open.' });
   leaveRoom(ws);
   let m = room.members.find((x) => x.id === ws.user.id);
-  if (m) { if (m.ws && m.ws !== ws) { send(m.ws, { t: 'reject', why: 'You joined this game from another device.' }); m.ws.room = null; } m.ws = ws; }
+  if (m) { if (m.ws && m.ws !== ws) { send(m.ws, { t: 'reject', why: 'You joined this game from another device.' }); m.ws.room = null; } m.ws = ws; m.away = false; clearTimeout(m.goneT); }
   else {
     if (room.started) return send(ws, { t: 'reject', why: 'This game has already started.' });
     if (room.members.length >= (room.opts.double ? 3 : 6)) return send(ws, { t: 'reject', why: 'This room is full.' });
     m = { id: ws.user.id, name: ws.name, ws, idx: -1 }; room.members.push(m); room.seats = Math.max(room.seats, room.members.length);
   }
   ws.room = room; room.idleSince = now();
-  if (room.started) { send(ws, { t: 'sync', view: E.viewFor(room.state, m.idx), you: m.idx, code: room.code, board: room.opts.board || null }); advance(room); }
+  if (room.started) { send(ws, { t: 'sync', view: E.viewFor(room.state, m.idx), you: m.idx, code: room.code, board: room.opts.board || null, away: awaySeats(room) }); presence(room); advance(room); }
   else lobby(room);
 }
 function formQuickMatch() {
@@ -551,7 +568,7 @@ wss.on('connection', (ws, req) => {
   ws.on('close', () => {
     clearTimeout(helloT); const left = (perIp.get(ip) || 1) - 1; if (left > 0) perIp.set(ip, left); else perIp.delete(ip);
     const i = queue.indexOf(ws); if (i >= 0) queue.splice(i, 1);
-    leaveRoom(ws);
+    leaveRoom(ws, true);
     if (ws.user) { const set = online.get(ws.user.id); if (set) { set.delete(ws); if (!set.size) online.delete(ws.user.id); } }
   });
 });
