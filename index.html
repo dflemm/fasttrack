@@ -520,7 +520,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <label class="pick" for="soundChk">Sounds <input type="checkbox" id="soundChk"></label>
     <label class="pick" for="buzzChk">Vibration <input type="checkbox" id="buzzChk"></label>
     <label class="pick" for="saverChk">Battery saver <input type="checkbox" id="saverChk"></label>
-    <p class="hint">Keeps the welcome screen still and stops the pulsing highlights. Pegs still move. It starts switched on for phones and tablets.</p>
+    <p class="hint">Stops the moving welcome screen and the pulsing highlights. Pegs still move.</p>
     <label class="pick" for="symChk">Symbols on pegs <input type="checkbox" id="symChk"></label>
     <p class="hint">Symbols give each color its own shape, which helps when colors are hard to tell apart.</p>
   </div>
@@ -985,7 +985,7 @@ let demo = false, atHome = false, parked = null, passPlay = false, covered = fal
 const SYMBOLS = ['\u25CF', '\u25B2', '\u25A0', '\u25C6', '\u2605', '\u271A']; // one shape per color, for players who cannot tell the colors apart
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch (e) { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} };
-let soundOn = pref('ft-sound', true), buzzOn = pref('ft-buzz', true), symbolsOn = pref('ft-symbols', false), saver = pref('ft-saver', matchMedia('(pointer: coarse) and (hover: none)').matches); // on by default on phones and tablets; the player can switch it off in Options
+let soundOn = pref('ft-sound', true), buzzOn = pref('ft-buzz', true), symbolsOn = pref('ft-symbols', false), saver = pref('ft-saver', false);
 document.body.classList.toggle('saver', saver);
 // ---- sound: quiet bell-like notes on a five-note scale, with a little echo. Nothing sharp or sudden. ----
 let actx = null, master = null;
@@ -1484,7 +1484,7 @@ async function showPlay(p, card, move, next) {
 }
 function advance() {
   if (tut) { if (tut.stage === 'do' && S.moveCount > 0) tutPlayed(); return; }
-  if (demo && (homeAsleep || document.hidden || saver || demoHold || demoRest)) return; // the demo game waits while the welcome screen is resting
+  if (demo && (homeAsleep || document.hidden || saver || demoHold)) return; // the demo game waits while the welcome screen is resting
   if (net.mode === 'host') hostHousekeeping();
   if (S.winner !== null) {
     if (demo) { const id = gameId; setTimeout(() => { if (id === gameId && demo) startDemo(); }, 3500); return; }
@@ -1721,21 +1721,22 @@ function tutPlayed() {
 }
 
 // ---------- home screen ----------
-let cycleTimer = null, cycleIdx = 0, viewBeforeHome = null, homeAsleep = false, homeIdle = null;
-let demoHold = false, demoRest = false; // demoRest: the demo game has had its few seconds; demoHold is a test hook
-const HOME_DEMO = 8000; // how long the demo game plays each time the welcome screen appears
+let cycleTimer = null, cycleIdx = 0, spinTimer = null, viewBeforeHome = null, homeAsleep = false, homeIdle = null;
+let demoHold = false; // test hook: hold the demo game still
+const HOME_REST = 40000; // the welcome screen stops moving this long after the last touch
 /** The welcome screen's moving parts. They stop when the page is hidden or nobody has touched it for a while, to save battery. */
 function homeMotion(on) {
-  clearInterval(cycleTimer); clearTimeout(homeIdle);
+  clearInterval(cycleTimer); clearInterval(spinTimer); clearTimeout(homeIdle);
   homeAsleep = !on || saver;
-  if (!on || !atHome || saver) return; // battery saver: the welcome screen stays completely still
-  // The board no longer turns. The demo game plays for a few seconds, then stops; after that only the
-  // board's colors change now and then, which costs next to nothing.
-  demoRest = false;
-  homeIdle = setTimeout(() => { demoRest = true; }, HOME_DEMO);
-  cycleTimer = setInterval(() => { if (document.hidden || $('newDlg').open || $('lobbyDlg').open || $('optDlg').open) return; cycleIdx = (cycleIdx + 1) % THEMES.length; applyTheme(THEMES[cycleIdx].id, true, true); }, 15000); // only the board changes; the menu keeps your colors
+  if (!on || !atHome || saver) return; // battery saver: the welcome screen stays still
+  cycleTimer = setInterval(() => { if ($('newDlg').open || $('lobbyDlg').open || $('optDlg').open) return; cycleIdx = (cycleIdx + 1) % THEMES.length; applyTheme(THEMES[cycleIdx].id, true, true); }, 9000); // only the board changes; the menu keeps your colors
+  // The board turns at about ten pictures a second (it used to be twenty), and rests after HOME_REST without a touch.
+  if (!reduced) spinTimer = setInterval(() => { if (!atHome || homeAsleep || document.hidden) return; view.spin += 0.36; applyView(); }, 100);
+  homeIdle = setTimeout(() => homeMotion(false), HOME_REST);
   if (demo && S && !busy) advance();
 }
+const wakeHome = () => { if (atHome && !document.hidden) { if (homeAsleep) homeMotion(true); else { clearTimeout(homeIdle); homeIdle = setTimeout(() => homeMotion(false), HOME_REST); } } };
+document.addEventListener('pointerdown', wakeHome, true); document.addEventListener('keydown', wakeHome, true);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (atHome) homeMotion(false); try { if (actx && actx.state === 'running') actx.suspend(); } catch (e) {} }
   else if (atHome) homeMotion(true);
@@ -2617,7 +2618,7 @@ $('againBtn').onclick = () => {
   const cols = S.colors ? Array.from({ length: P }, (_, i) => (dbl ? [S.colors[i], S.colors[i + P]] : [S.colors[i]])) : undefined;
   startLocal(S.players.slice(0, P).map((x) => ({ name: x.name, bot: !!x.bot })), o, cols || defaultColors(P, dbl));
 };
-window.__ft = { homeOnly: (what) => { if (what === 'still') demoHold = true; if (what === 'nocycle') clearInterval(cycleTimer); }, dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
+window.__ft = { homeOnly: (what) => { if (what === 'demo') clearInterval(spinTimer); if (what === 'spin') demoHold = true; if (what === 'nocycle') clearInterval(cycleTimer); }, dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
   get theme() { return theme.id; }, applyTheme, flyTo, newGame, goHome, setSpeed: (v) => { speed = v; } };
 goHome();
 { const m = /^#join-([A-Za-z0-9]{5,6})$/.exec(location.hash); if (m) openNew('modeJoin', m[1].toUpperCase()); } // opened from an invite link
