@@ -109,11 +109,18 @@ body.tut #turnbar, body.tut #players { display: none; }
 .seatrow .sw { display: flex; gap: 5px; }
 .seatrow input { width: 100%; min-width: 0; }
 .seatrow input:disabled { opacity: .55; }
+/* Larger screens: the board keeps the full width, and everything about the players and your cards sits in one strip
+   along the bottom: players on the left, your prompt and hand on the right. */
 @media (min-aspect-ratio: 1/1) and (min-width: 640px) {
-  main { grid-template-columns: minmax(0, 1fr) clamp(250px, 34vw, 380px); grid-template-rows: auto minmax(0, 1fr); }
-  #turnbar, #homeTop, #tutBox { grid-column: 1 / -1; }
-  #side { min-height: 0; grid-row: 2; grid-column: 2; }
-  #boardwrap { margin: 0; grid-column: 1; }
+  #boardwrap { margin: 0; }
+  #turnbar, #tutBox, #homeTop { width: min(100%, 1180px); margin-left: auto; margin-right: auto; }
+  #side { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); column-gap: 16px; row-gap: 6px; align-items: end; width: min(100%, 1180px); margin: 0 auto; }
+  #players { grid-column: 1; grid-row: 1 / span 2; align-self: end; }
+  #prompt { grid-column: 2; grid-row: 1; }
+  #hand { grid-column: 2; grid-row: 2; }
+  #homePanel { grid-column: 1 / -1; width: min(100%, 560px); margin: 0 auto; }
+  body.tut #side { grid-template-columns: minmax(0, 1fr); width: min(100%, 560px); }
+  body.tut #prompt, body.tut #hand { grid-column: 1; grid-row: auto; }
 }
 
 .steps { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; min-width: 0; }
@@ -129,7 +136,7 @@ body.tut #turnbar, body.tut #players { display: none; }
 #turnbar .steps { flex: 1 1 100%; }
 
 #players { display: grid; grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)); gap: 6px; }
-@media (min-aspect-ratio: 1/1) and (min-width: 640px) { #players { grid-template-columns: repeat(min(var(--cols, 4), 3), minmax(0, 1fr)); } }
+
 .chip { container-type: inline-size; display: flex; align-items: center; gap: 7px; background: var(--panel); border: 2px solid transparent; border-radius: 10px; padding: 5px 7px; min-width: 0; }
 .chip.turn { border-color: var(--turn); animation: namepulse 1.7s ease-in-out 4; }
 @keyframes namepulse { 0%, 100% { box-shadow: 0 0 0 0 transparent; } 50% { box-shadow: 0 0 0 5px color-mix(in srgb, var(--turn) 65%, transparent); } }
@@ -533,7 +540,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <label class="pick" for="symChk">Symbols on pegs <input type="checkbox" id="symChk"></label>
     <p class="hint">Symbols give each color its own shape, which helps when colors are hard to tell apart.</p>
   </div>
-  <p class="hint" id="buildNote" style="margin:0">Version 2026-11-30 02:35 UTC</p>
+  <p class="hint" id="buildNote" style="margin:0">Version 2026-11-30 02:46 UTC</p>
   <div class="row"><button class="btn primary" id="optClose" type="button">Done</button></div>
 </dialog>
 
