@@ -540,7 +540,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <label class="pick" for="symChk">Symbols on pegs <input type="checkbox" id="symChk"></label>
     <p class="hint">Symbols give each color its own shape, which helps when colors are hard to tell apart.</p>
   </div>
-  <p class="hint" id="buildNote" style="margin:0">Version 2026-11-30 02:46 UTC</p>
+  <p class="hint" id="buildNote" style="margin:0">Version 2026-11-30 03:04 UTC</p>
   <div class="row"><button class="btn primary" id="optClose" type="button">Done</button></div>
 </dialog>
 
@@ -555,15 +555,15 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 </dialog>
 
 <dialog id="acctDlg">
-  <div class="dhead"><h2 tabindex="-1" autofocus style="outline:none" id="acctTitle">Account</h2><button class="btn iconbtn danger" id="acctDelete" type="button" aria-label="Delete account" title="Delete account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"></path></svg></button></div>
+  <h2 tabindex="-1" autofocus style="outline:none" id="acctTitle">Account</h2>
   <div class="opts">
     <div class="acctbox">
       <div class="inline"><label for="acctName">Name</label><input type="text" id="acctName" maxlength="14" autocomplete="off" enterkeyhint="done"><button class="btn" id="acctSave" type="button">Save</button></div>
       <p class="hint" id="acctWho" style="margin:0"></p>
       <p class="hint" id="acctStats" style="margin:0"></p>
     </div>
-    <div class="acctbox" id="outBox" hidden>
-      <div class="inline"><button class="btn" id="signOut" type="button">Sign out</button><span class="hint" style="flex:1; min-width:9em">Signs you out on every device.</span></div>
+    <div class="acctbox" id="outBox">
+      <div class="inline" style="flex-wrap:nowrap"><button class="btn" id="signOut" type="button">Sign out</button><span class="hint" id="outHint" style="flex:1; min-width:0">Signs you out on every device.</span><button class="btn iconbtn danger" id="acctDelete" type="button" aria-label="Delete account" title="Delete account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"></path></svg></button></div>
     </div>
     <div class="acctbox" id="signBox">
       <h3>Sign in or create an account</h3>
@@ -2371,7 +2371,8 @@ function renderAccount() {
   const guest = !u.signedIn.length;
   $('acctWho').textContent = guest ? 'You are playing as a guest. Sign in to keep your friends and results on every device.' : 'Signed in with ' + u.signedIn.map((x) => (x.provider === 'email' ? x.label : x.provider === 'google' ? 'Google' : 'Apple')).join(' and ') + '.';
   $('acctStats').textContent = `${u.played} ${u.played === 1 ? 'game' : 'games'} played online, ${u.won} won.`;
-  $('outBox').hidden = guest; $('signBox').hidden = !guest; // the sign-in fields come back only after signing out
+  $('signOut').hidden = guest; $('signBox').hidden = !guest; // the sign-in fields come back only after signing out
+  $('outHint').textContent = guest ? 'Delete this guest account and its results.' : 'Signs you out on every device.'; // guests have nothing to sign out of, but can still delete
   $('appleBtn').hidden = !(u.providers.apple && (APPLE_SERVICE_ID || plugin('SocialLogin')));
   $('googleNative').hidden = !(u.providers.google && plugin('SocialLogin'));
   $('googleBtn').hidden = !(u.providers.google && GOOGLE_CLIENT_ID && !nativeApp());
