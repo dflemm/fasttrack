@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Fast Track Preview</title>
+<title>Fast Track</title>
 <link rel="icon" type="image/png" href="/*ICON64*/">
 <link rel="apple-touch-icon" href="/*ICON180*/">
 <link rel="manifest" href="manifest.webmanifest">
@@ -63,8 +63,10 @@ main { flex: 1; min-height: 0; display: grid; gap: 8px; padding: 8px calc(12px +
 #scaler svg { position: absolute; left: 0; top: 0; width: 1000px; height: 1000px; overflow: visible; }
 #under, #board, #glow { pointer-events: none; }
 #board, #glow { transform-origin: 500px 500px; will-change: transform; }
-.glow { fill: #fff; stroke: #fff; opacity: .1; animation: zonepulse 2.8s ease-in-out infinite; }
-@keyframes zonepulse { 50% { opacity: .55; } }
+.glow { fill: #fff; stroke: #fff; opacity: .3; animation: zonepulse 2.4s ease-in-out 3; } /* pulses three times, then stays lit: an endless pulse repaints the board all turn long */
+@keyframes zonepulse { 0%, 100% { opacity: .3; } 50% { opacity: .6; } }
+body.saver .glow, body.saver .opt, body.saver .plabel.active rect, body.saver .chip.turn { animation: none; }
+body.saver .opt { stroke-opacity: .85; }
 .plabel { pointer-events: none; }
 .plabel rect { fill: var(--panel); stroke-width: 3; }
 .plabel text { fill: var(--ink); font-family: var(--body); font-weight: 700; }
@@ -173,12 +175,19 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 #newDlg .opts, #acctDlg .opts { gap: 9px; }
 .acctbox { background: var(--page); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .acctbox h3 { margin: 0; }
+#acctDlg.first #premiumBox, #acctDlg.first #friendsBox, #acctDlg.first #acctStats, #acctDlg.first #acctDelete, #acctDlg.first #signOut, #acctDlg.first #pushBtn { display: none; } /* first visit: just the sign-in part */
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .inline input { flex: 1 1 120px; width: auto; }
 #friendList, #gamesList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 #friendList li, #gamesList li { display: flex; align-items: center; gap: 8px; background: var(--panel); border-radius: 8px; padding: 6px 10px; min-height: 42px; }
-#gamesList li { background: var(--page); }
+#gamesList li { background: var(--page); flex-wrap: wrap; justify-content: flex-end; }
+#gamesList .nm { flex: 1 1 100%; }
 #friendList .nm, #gamesList .nm { flex: 1; min-width: 0; }
+#friendList label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
+#friendList input { width: 20px; height: 20px; flex: none; }
+#friendList .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#acctDelete { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: #fff; background: #b3261e; border-color: #8c1d18; }
+#acctDelete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .on { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
 .on.yes { background: #37c871; }
 #acctMsg { min-height: 1.3em; margin: 0; color: var(--accent); }
@@ -188,16 +197,28 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 #houseRow label { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: .92rem; }
 /* home screen: the board plays itself and changes colors; the menu sits where your cards usually are */
 #homePanel { display: flex; flex-direction: column; gap: 8px; }
-#homeBtns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-#homeBtns .btn { min-height: 48px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 7px; text-align: center; padding: 6px 8px; font-size: .94rem; }
+#homeBtns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+#homePass { grid-column: 1; } #homeHost, #homeJoin, #homeGames, #homeQuick { grid-column: 2; } #homeBots { grid-column: 3; }
+#homeBtns #homePass, #homeBtns #homeHost, #homeBtns #homeBots { flex-direction: column; gap: 4px; min-height: 62px; line-height: 1.15; }
+#homeBtns #homeJoin, #homeBtns #homeGames, #homeBtns #homeQuick { min-height: 42px; gap: 4px; font-size: .8rem; padding: 4px 3px; white-space: nowrap; }
+#homeBtns #homeJoin svg, #homeBtns #homeGames svg, #homeBtns #homeQuick svg { width: 17px; height: 17px; }
+#homeAccount { display: flex; align-items: center; gap: 6px; padding: 0 10px; order: -3; }
+#palsBtn { order: -2; }
+body:not(.home) #palsBtn { display: none; }
+#signedAs { margin: 0; align-self: flex-start; font-size: .8rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#signedAs b { color: var(--ink); }
+#homeAccount svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+body.home #friendsBtn { order: -1; }
+body:not(.home) #homeAccount, body:not(.home) #homeTut { display: none; }
+#homeBtns .btn { min-height: 48px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 7px; text-align: center; padding: 6px 6px; font-size: .88rem; }
 #homeBtns svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #homeBtns .btn.wide { grid-column: 1 / -1; }
 body:not(.home) #homePanel { display: none; }
 body.home #turnbar, body.home #players, body.home #prompt, body.home #hand, body.home #camBtns, body.home #histBtn, body.home #newBtn, body.home #modeTag, body.home #gLabels, body.home #gOver { display: none; }
-body.home header h1 { visibility: hidden; }
+body.home header h1 { display: none; }
 body:not(.home) #friendsBtn { display: none; }
-body.home, body.home header, body.home .btn { transition: background-color 1.2s, border-color 1.2s, color 1.2s; }
-body.home #board *, body.home #glow *, body.home #under *, body.home .peg * { transition: fill 1.2s, stroke 1.2s; }
+body.home, body.home header, body.home .btn { transition: background-color .5s, border-color .5s, color .5s; }
+body.home #board *, body.home #glow *, body.home #under *, body.home .peg * { transition: fill .5s, stroke .5s; } /* a short fade: every frame of it repaints the whole board */
 .pegsym { fill: #fff; stroke: rgba(0,0,0,.75); stroke-width: 3px; paint-order: stroke; font-family: var(--body); font-weight: 700; text-anchor: middle; dominant-baseline: central; pointer-events: none; }
 .chip.teamchip { flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 9px; }
 .mline { display: flex; align-items: center; gap: 6px; min-width: 0; }
@@ -318,8 +339,15 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
   <span class="tag" id="modeTag">Playing bots</span>
   <span class="spacer"></span>
   <button class="btn" id="newBtn" type="button">Menu</button>
-  <button class="btn iconbtn" id="friendsBtn" type="button" aria-label="Friends and leaderboard" title="Friends and leaderboard">
+  <button class="btn" id="homeAccount" type="button" title="Account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"></path></svg><span>Account</span></button>
+  <button class="btn iconbtn" id="palsBtn" type="button" aria-label="Friends" title="Friends" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.6M17 14.3c2.3.8 4 3 4 5.7"></path></svg>
+  </button>
+  <button class="btn iconbtn" id="friendsBtn" type="button" aria-label="Leaderboard" title="Leaderboard">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 20V9h6v11M3 20v-6h6M15 20v-8h6v8M2 20h20"></path></svg>
+  </button>
+  <button class="btn iconbtn" id="homeTut" type="button" aria-label="Tutorial" title="Tutorial">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9L12 4.5 21.5 9 12 13.5z"></path><path d="M6.5 11.2V16c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.8"></path><path d="M21.5 9v5.5"></path></svg>
   </button>
   <button class="btn iconbtn" id="rulesBtn" type="button" aria-label="Rules" title="Rules">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1 1-1.1 1.8"></path><path d="M12 17v.01"></path></svg>
@@ -339,6 +367,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <div class="row" id="tutBtns"></div>
   </section>
   <div id="homeTop">
+    <p id="signedAs" hidden>Signed in as: <b id="signedName"></b></p>
     <h2 id="homeTitle">Fast Track</h2>
     <p id="homeTag">The card-and-peg race for 2 to 6 players</p>
     <section id="statBar" aria-label="Your record on this device"></section>
@@ -384,14 +413,12 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <section id="homePanel" aria-label="Main menu">
       <div id="homeBtns">
         <button class="btn primary wide" id="resumeBtn" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5l11 7-11 7z"></path></svg>Resume your game</button>
-        <button class="btn wide" id="homePass" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"></rect><path d="M11 18h2"></path></svg>Pass and play</button>
-        <button class="btn" id="homeHost" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M19 7v6M16 10h6"></path></svg>Play with friends</button>
+        <button class="btn" id="homePass" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="3" width="10" height="18" rx="2"></rect><path d="M11 18h2"></path></svg>Pass and play</button>
+        <button class="btn" id="homeHost" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M19 7v6M16 10h6"></path></svg>Create a room</button>
+        <button class="btn" id="homeBots" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"></rect><path d="M12 8V4.4"></path><circle cx="12" cy="3.4" r="1"></circle><circle cx="9.5" cy="13" r="1.1"></circle><circle cx="14.5" cy="13" r="1.1"></circle><path d="M9.5 16.3h5"></path></svg>Play bots</button>
         <button class="btn" id="homeJoin" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 4h5v16h-5"></path><path d="M4 12h10M10 8l4 4-4 4"></path></svg>Join a room</button>
-        <button class="btn wide" id="homeBots" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="8" width="14" height="11" rx="2"></rect><path d="M12 8V4.4"></path><circle cx="12" cy="3.4" r="1"></circle><circle cx="9.5" cy="13" r="1.1"></circle><circle cx="14.5" cy="13" r="1.1"></circle><path d="M9.5 16.3h5"></path></svg>Play bots</button>
-        <button class="btn wide" id="homeTut" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9L12 4.5 21.5 9 12 13.5z"></path><path d="M6.5 11.2V16c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.8"></path><path d="M21.5 9v5.5"></path></svg>Tutorial</button>
-        <button class="btn" id="homeQuick" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z"></path></svg>Quick match</button>
         <button class="btn" id="homeGames" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11M4.5 6h.01M4.5 12h.01M4.5 18h.01"></path></svg>My games</button>
-        <button class="btn wide" id="homeAccount" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"></path></svg>Account</button>
+        <button class="btn" id="homeQuick" type="button" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2L5 14h6l-1 8 8-12h-6z"></path></svg>Quick match</button>
       </div>
     </section>
     <section id="players" aria-label="Players"></section>
@@ -404,6 +431,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
   <h2 id="newTitle" tabindex="-1" autofocus style="outline:none">New game</h2>
   <div class="opts">
     <label class="pick" id="nameRow" for="nameInp">Your name <input type="text" id="nameInp" maxlength="14" autocomplete="off" enterkeyhint="done"></label>
+    <p class="hint" id="nameNote" hidden style="margin:0"></p>
     <label class="pick" id="codeRow" for="codeInp" hidden>Room code <input type="text" id="codeInp" maxlength="6" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="go"></label>
     <fieldset class="modes" id="modesBox" hidden><legend>How do you want to play?</legend>
       <label for="modeBots"><input type="radio" name="mode" id="modeBots" value="bots" checked> Against bots</label>
@@ -491,14 +519,27 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     </div>
     <label class="pick" for="soundChk">Sounds <input type="checkbox" id="soundChk"></label>
     <label class="pick" for="buzzChk">Vibration <input type="checkbox" id="buzzChk"></label>
+    <label class="pick" for="saverChk">Battery saver <input type="checkbox" id="saverChk"></label>
+    <p class="hint">Keeps the welcome screen still and stops the pulsing highlights. Pegs still move. It starts switched on for phones and tablets.</p>
     <label class="pick" for="symChk">Symbols on pegs <input type="checkbox" id="symChk"></label>
     <p class="hint">Symbols give each color its own shape, which helps when colors are hard to tell apart.</p>
   </div>
+  <p class="hint" id="buildNote" style="margin:0">Version /*BUILD*/</p>
   <div class="row"><button class="btn primary" id="optClose" type="button">Done</button></div>
 </dialog>
 
+<dialog id="welcomeDlg">
+  <h2 tabindex="-1" autofocus style="outline:none" id="welcomeTitle">Welcome</h2>
+  <div class="opts">
+    <p style="margin:0">Sign in to keep your friends, results and extras, and to pick them up on any phone or computer.</p>
+    <p class="hint" id="welcomeHow" style="margin:0"></p>
+    <p class="hint" style="margin:0">Or just play. You can sign in later from Account on the home screen.</p>
+  </div>
+  <div class="row"><button class="btn primary" id="welcomeSign" type="button">Sign in or create an account</button><button class="btn" id="welcomeGuest" type="button">Play as guest</button></div>
+</dialog>
+
 <dialog id="acctDlg">
-  <h2 tabindex="-1" autofocus style="outline:none">Account and friends</h2>
+  <h2 tabindex="-1" autofocus style="outline:none" id="acctTitle">Account</h2>
   <div class="opts">
     <div class="acctbox">
       <div class="inline"><label for="acctName">Name</label><input type="text" id="acctName" maxlength="14" autocomplete="off" enterkeyhint="done"><button class="btn" id="acctSave" type="button">Save</button></div>
@@ -511,20 +552,35 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
       <div class="inline" id="codeBox" hidden><input type="text" id="emailCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Sign-in code" enterkeyhint="done"><button class="btn primary" id="emailVerify" type="button">Sign in</button></div>
       <div class="inline"><button class="btn" id="appleBtn" type="button" hidden>Sign in with Apple</button><div id="googleBtn" hidden></div><button class="btn" id="googleNative" type="button" hidden>Sign in with Google</button></div>
     </div>
-    <div class="acctbox">
+    <div class="acctbox" id="premiumBox">
       <h3>Premium</h3>
       <p class="hint" id="premiumText" style="margin:0"></p>
       <div class="inline" id="promoBox"><input type="text" id="promoInp" maxlength="14" placeholder="Promo code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="Promo code" enterkeyhint="done"><button class="btn" id="promoGo" type="button">Use code</button></div>
     </div>
-    <div class="acctbox">
-      <h3>Friends</h3>
-      <div class="inline"><span>Your friend code</span><span id="friendCode"></span><button class="btn" id="copyCode" type="button">Copy</button></div>
-      <div class="inline"><input type="text" id="friendInp" maxlength="8" placeholder="A friend's code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="A friend's code" enterkeyhint="done"><button class="btn" id="friendAdd" type="button">Add friend</button></div>
-      <ul id="friendList"></ul>
-    </div>
     <p id="acctMsg" role="status"></p>
   </div>
-  <div class="row"><button class="btn primary" id="acctClose" type="button">Done</button><button class="btn" id="pushBtn" type="button" hidden>Turn on notifications</button><button class="btn" id="signOut" type="button">Sign out</button><button class="btn" id="acctDelete" type="button">Delete account</button></div>
+  <div class="row"><button class="btn primary" id="acctClose" type="button">Done</button><button class="btn" id="pushBtn" type="button" hidden>Turn on notifications</button><button class="btn" id="signOut" type="button">Sign out</button><button class="btn" id="acctDelete" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"></path></svg>Delete account</button></div>
+</dialog>
+
+<dialog id="palsDlg">
+  <div class="dlghead">
+    <h2 tabindex="-1" autofocus style="outline:none">Friends</h2>
+    <button class="btn iconbtn" id="palsClose" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+  </div>
+  <div class="opts">
+    <div class="acctbox">
+      <h3>Play together</h3>
+      <p class="hint" style="margin:0">Tick the friends you want, then create the game. Each one gets an invite to join.</p>
+      <ul id="friendList"></ul>
+      <div class="row" style="margin:0"><button class="btn primary" id="palsPlay" type="button" disabled>Create a game</button></div>
+    </div>
+    <div class="acctbox">
+      <h3>Add a friend</h3>
+      <div class="inline"><span>Your friend code</span><span id="friendCode"></span><button class="btn" id="copyCode" type="button">Copy</button></div>
+      <div class="inline"><input type="text" id="friendInp" maxlength="8" placeholder="A friend's code" autocapitalize="characters" autocomplete="off" autocorrect="off" spellcheck="false" aria-label="A friend's code" enterkeyhint="done"><button class="btn" id="friendAdd" type="button">Add friend</button></div>
+    </div>
+    <p id="palsMsg" role="status" style="margin:0"></p>
+  </div>
 </dialog>
 
 <dialog id="friendsDlg">
@@ -545,6 +601,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 <dialog id="gamesDlg">
   <h2 tabindex="-1" autofocus style="outline:none">My games</h2>
   <ul id="gamesList"></ul>
+  <p class="hint" id="gamesNote" style="margin:0"></p>
   <div class="row"><button class="btn primary" id="gamesClose" type="button">Close</button></div>
 </dialog>
 
@@ -805,7 +862,7 @@ function drawLabels() {
   const fs = Math.max(22 / view.zoom, 12 / (cam.k * view.zoom));
   S.players.forEach((pl, p) => {
     const c = polar(armAngle(pl.seat) + Math.PI / 6, 10.9 * D, 0), q = proj(c.x, c.y, 0);
-    const text = label(p), w = text.length * fs * 0.6 + fs * 2.1, h = fs * 1.6;
+    const text = tagLabel(p), w = text.length * fs * 0.6 + fs * 2.1, h = fs * 1.6;
     const x = Math.max(cam.bx0 + w / 2 + 4, Math.min(cam.bx1 - w / 2 - 4, q.x));
     const g = svg('g', { class: 'plabel' + (S.turn === p && S.winner === null ? ' active' : ''), transform: `translate(${x.toFixed(1)},${q.y.toFixed(1)})` }, layer);
     svg('rect', { x: -w / 2, y: -h / 2, width: w, height: h, rx: h / 2, style: `stroke:var(--c${pl.seat})` }, g);
@@ -887,7 +944,8 @@ let demo = false, atHome = false, parked = null, passPlay = false, covered = fal
 const SYMBOLS = ['\u25CF', '\u25B2', '\u25A0', '\u25C6', '\u2605', '\u271A']; // one shape per color, for players who cannot tell the colors apart
 const pref = (k, d) => { try { const v = localStorage.getItem(k); return v === null ? d : v === '1'; } catch (e) { return d; } };
 const setPref = (k, v) => { try { localStorage.setItem(k, v ? '1' : '0'); } catch (e) {} };
-let soundOn = pref('ft-sound', true), buzzOn = pref('ft-buzz', true), symbolsOn = pref('ft-symbols', false);
+let soundOn = pref('ft-sound', true), buzzOn = pref('ft-buzz', true), symbolsOn = pref('ft-symbols', false), saver = pref('ft-saver', matchMedia('(pointer: coarse) and (hover: none)').matches); // on by default on phones and tablets; the player can switch it off in Options
+document.body.classList.toggle('saver', saver);
 // ---- sound: quiet bell-like notes on a five-note scale, with a little echo. Nothing sharp or sudden. ----
 let actx = null, master = null;
 function audio() {
@@ -962,6 +1020,10 @@ function renderStats() {
   }
 }
 const label = (p) => (symbolsOn ? SYMBOLS[S.players[p].seat] + ' ' : '') + S.players[p].name;
+const isAway = (p) => !!(net.away && net.away.has(p) && net.mode !== 'local');
+const chipLabel = (p) => label(p) + (isAway(p) ? ' (away)' : ''); // a bot is standing in until they come back
+/** The tag on the board itself stays short so it never hides pegs: long names are cut, the full name is in the list below. */
+const tagLabel = (p) => { const n = S.players[p].name, cut = n.length > 8 ? n.slice(0, 7).trimEnd() + '\u2026' : n; return (symbolsOn ? SYMBOLS[S.players[p].seat] + ' ' : '') + cut; };
 const seatOf = (p) => S.players[p].seat;
 const pegEls = {};
 
@@ -1098,7 +1160,7 @@ function renderPlayers() {
       const line = (idxs) => {
         const el = document.createElement('span'); el.className = 'mline' + (live && idxs.includes(S.turn) ? ' now' : '');
         for (const i of idxs) { const d = document.createElement('span'); d.className = 'dot' + (live && i === S.turn ? ' on' : ''); d.style.background = `var(--c${S.players[i].seat})`; el.appendChild(d); }
-        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = S.double ? S.players[idxs[0]].name : label(idxs[0]); el.appendChild(nm);
+        const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = (S.double ? S.players[idxs[0]].name : label(idxs[0])) + (isAway(idxs[0]) ? ' (away)' : ''); el.appendChild(nm);
         return el;
       };
       if (S.double) chip.appendChild(line(members)); else members.forEach((i) => chip.appendChild(line([i])));
@@ -1117,7 +1179,7 @@ function renderPlayers() {
     const home = pl.pegs.filter((x) => x.zone === 'home').length, pen = pl.pegs.filter((x) => x.zone === 'pen').length;
     const lc = lastCard[p];
     chip.innerHTML = `<span class="dot"></span><span class="who"><span class="name"></span><span class="meta">${home}/4 home</span><span class="meta">${pen} in pen<span class="clock"></span></span></span><span class="mini ${lc ? (isRed(lc) ? 'red' : '') : 'empty'}">${lc ? cardShort(lc) : ''}</span>`;
-    chip.querySelector('.name').textContent = label(p);
+    chip.querySelector('.name').textContent = chipLabel(p);
     if (S.turn === p && live) chip.setAttribute('aria-current', 'true');
     chip.querySelector('.mini').setAttribute('aria-label', lc ? 'Last card ' + cardName(lc) : 'No card played yet');
     box.appendChild(chip);
@@ -1381,7 +1443,7 @@ async function showPlay(p, card, move, next) {
 }
 function advance() {
   if (tut) { if (tut.stage === 'do' && S.moveCount > 0) tutPlayed(); return; }
-  if (demo && (homeAsleep || document.hidden)) return; // the demo game waits while the welcome screen is resting
+  if (demo && (homeAsleep || document.hidden || saver || demoHold || demoRest)) return; // the demo game waits while the welcome screen is resting
   if (net.mode === 'host') hostHousekeeping();
   if (S.winner !== null) {
     if (demo) { const id = gameId; setTimeout(() => { if (id === gameId && demo) startDemo(); }, 3500); return; }
@@ -1406,7 +1468,7 @@ function advance() {
   if (!demo && S.turn !== ME && (passPlay ? !covered && person(S.turn) === person(ME) : isMine(S.turn))) switchSeat(S.turn);
   const mineNow = S.turn === ME && !S.players[S.turn].bot, fresh = !turnPlays || turnPlays.p !== S.turn || turnPlays.over;
   if (net.mode === 'guest') { if (mineNow && fresh) sfx.turn(); return; }
-  if (S.players[S.turn].bot) { const id = gameId; setTimeout(() => { if (id === gameId) botTurn(); }, (demo ? SPEEDS.normal : SPEEDS[speed]).think); }
+  if (S.players[S.turn].bot) { const id = gameId; setTimeout(() => { if (id === gameId) botTurn(); }, demo ? 2400 : SPEEDS[speed].think); }
   else if (passPlay && (covered || person(S.turn) !== person(ME))) showPass();
   else { startClock(); if (mineNow) { if (fresh) sfx.turn(); } else pump(); }
 }
@@ -1546,7 +1608,7 @@ function dealLocal() {
   if (!names.some(Boolean)) { $('modeHint').textContent = 'At least one player has to be a person.'; return false; }
   const bots = botNames(rows.filter((r) => r.bot).length, names.filter(Boolean));
   const people = rows.map((r, i) => (r.bot ? { name: bots.pop(), bot: true } : { name: names[i] }));
-  if (!rows[0].bot && rows[0].name.trim()) { $('nameInp').value = rows[0].name.trim(); myName(); }
+  if (!serverUrl() && !rows[0].bot && rows[0].name.trim()) { $('nameInp').value = rows[0].name.trim(); myName(); } // with a server, a name typed here is for this table only
   $('newDlg').close();
   startLocal(people, gameOpts(), rows.map((r) => [...r.cols]));
   return true;
@@ -1582,7 +1644,7 @@ const TUT = [
   { title: 'Into the bull\u2019s eye', hand: ['5'], me: [{ zone: 'main', idx: 10 }], want: onto('bull', 0),
     say: 'Pass a corner with exactly one step left and you may drop into the bull\u2019s eye in the center. Tap the 5, your peg, then the center.', done: 'It is a shortcut and a safe spot, but only one kind of card gets you out.' },
   { title: 'Out with a King, Queen or Jack', hand: ['K'], me: [{ zone: 'bull', idx: 0 }], want: (m) => m.type === 'bullExit',
-    say: 'Only a King, Queen or Jack takes a peg out of the bull\u2019s eye. Tap the King, your peg, then your own color\u2019s corner.', done: 'From that corner it is a short walk home. Kings and Queens otherwise move 1, and they play again.' },
+    say: 'Only a King, Queen or Jack takes a peg out of the bull\u2019s eye. Tap the King, your peg, then your own color\u2019s corner.', done: 'It is on the fast track there, so it has to be your next move. From that corner it is a short walk home. Kings and Queens otherwise move 1, and they play again.' },
 ];
 function tutState(l) {
   const s = E.createGame({ players: [{ name: myName() || 'You' }, { name: 'Coach', bot: true }], seed: 11 });
@@ -1618,19 +1680,21 @@ function tutPlayed() {
 }
 
 // ---------- home screen ----------
-let cycleTimer = null, cycleIdx = 0, spinRaf = 0, viewBeforeHome = null, homeAsleep = false, homeIdle = null;
+let cycleTimer = null, cycleIdx = 0, viewBeforeHome = null, homeAsleep = false, homeIdle = null;
+let demoHold = false, demoRest = false; // demoRest: the demo game has had its few seconds; demoHold is a test hook
+const HOME_DEMO = 8000; // how long the demo game plays each time the welcome screen appears
 /** The welcome screen's moving parts. They stop when the page is hidden or nobody has touched it for a while, to save battery. */
 function homeMotion(on) {
-  clearInterval(cycleTimer); cancelAnimationFrame(spinRaf); clearTimeout(homeIdle);
-  homeAsleep = !on;
-  if (!on || !atHome) return;
-  cycleTimer = setInterval(() => { if ($('newDlg').open || $('lobbyDlg').open || $('optDlg').open) return; cycleIdx = (cycleIdx + 1) % THEMES.length; applyTheme(THEMES[cycleIdx].id, true, true); }, 6000); // only the board changes; the menu keeps your colors
-  if (!reduced) { let n = 0; const turn = () => { if (!atHome || homeAsleep) return; if (++n % 3 === 0) { view.spin += 0.18; applyView(); } spinRaf = requestAnimationFrame(turn); }; spinRaf = requestAnimationFrame(turn); }
-  homeIdle = setTimeout(() => homeMotion(false), 150000);
+  clearInterval(cycleTimer); clearTimeout(homeIdle);
+  homeAsleep = !on || saver;
+  if (!on || !atHome || saver) return; // battery saver: the welcome screen stays completely still
+  // The board no longer turns. The demo game plays for a few seconds, then stops; after that only the
+  // board's colors change now and then, which costs next to nothing.
+  demoRest = false;
+  homeIdle = setTimeout(() => { demoRest = true; }, HOME_DEMO);
+  cycleTimer = setInterval(() => { if (document.hidden || $('newDlg').open || $('lobbyDlg').open || $('optDlg').open) return; cycleIdx = (cycleIdx + 1) % THEMES.length; applyTheme(THEMES[cycleIdx].id, true, true); }, 15000); // only the board changes; the menu keeps your colors
   if (demo && S && !busy) advance();
 }
-const wakeHome = () => { if (atHome && !document.hidden) { if (homeAsleep) homeMotion(true); else { clearTimeout(homeIdle); homeIdle = setTimeout(() => homeMotion(false), 150000); } } };
-document.addEventListener('pointerdown', wakeHome, true); document.addEventListener('keydown', wakeHome, true);
 document.addEventListener('visibilitychange', () => {
   if (document.hidden) { if (atHome) homeMotion(false); try { if (actx && actx.state === 'running') actx.suspend(); } catch (e) {} }
   else if (atHome) homeMotion(true);
@@ -1666,7 +1730,7 @@ function resumeParked() {
 }
 function menu() {
   if (net.mode !== 'local') {
-    $('leaveText').textContent = net.mode === 'host' ? 'You are the host, so the game ends for everyone in the room.' : 'A bot plays your seat. You can come back with the same invite link.';
+    $('leaveText').textContent = net.mode === 'host' ? 'You are the host, so the game ends for everyone in the room.' : (net.server ? 'A bot plays your seat. Rejoin from My games, or leave for good there.' : 'A bot plays your seat. You can come back with the same invite link.');
     $('leaveDlg').showModal(); return;
   }
   for (const d of ['winDlg', 'passDlg']) if ($(d).open) $(d).close();
@@ -1696,7 +1760,7 @@ function lobbyStatus(text) { $('lobbyStatus').textContent = text || ''; }
 function leaveNet() {
   roomBoard = null;
   const peer = net.peer;
-  Object.assign(net, { mode: 'local', peer: null, code: '', guests: [], hostConn: null, started: false, dropped: new Set(), needSync: [], queue: [], lobby: null, chain: Promise.resolve(), wake: null, failed: false, opts: null, timer: 0, server: false, owner: false, quick: false, order: null, colors: null });
+  Object.assign(net, { mode: 'local', peer: null, code: '', guests: [], hostConn: null, started: false, dropped: new Set(), needSync: [], queue: [], lobby: null, chain: Promise.resolve(), wake: null, failed: false, opts: null, timer: 0, server: false, owner: false, quick: false, order: null, colors: null, first: null, invite: null, names: null, away: null, retried: false });
   if (peer) { try { peer.destroy(); } catch (e) {} }
 }
 function netError(err) {
@@ -1841,11 +1905,20 @@ let lastTick = Date.now(), lastPong = Date.now();
 setInterval(() => {
   const now = Date.now(), slept = now - lastTick > 9000; lastTick = now; // timers pause when a phone tab is in the background
   if (net.mode === 'host') { for (const g of net.guests) { if (slept) g.seen = now; else if (g.conn && now - (g.seen || now) > 15000) hostOnClose(g.conn); } }
-  else if (net.mode === 'guest' && net.hostConn && net.hostConn.open) {
+  else if (net.mode === 'guest' && !net.server && net.hostConn && net.hostConn.open) {
     if (slept) lastPong = now;
     try { net.hostConn.send({ t: 'ping', id: clientId }); } catch (e) {}
-    if (now - lastPong > 16000) { if (net.server) { lastPong = now; try { srv.ws.close(); } catch (e) {} } else guestLost('The connection to the host was lost.'); }
+    if (now - lastPong > 16000) guestLost('The connection to the host was lost.');
   }
+  // The link to the game server is checked all the time it is open, in a room or not, so a dead link is
+  // noticed and replaced before the next thing you do needs it.
+  // In a room the link is checked every 8 seconds. Outside a room nothing is sent at all: every message wakes the
+  // phone's radio, and the link is tested on the spot when it is next needed (see serverRoom).
+  if (srv.open && net.server) {
+    if (slept || !srvPinged) srvPong = now;
+    if (++beat % 2 === 0 || !srvPinged) { srvSend({ t: 'ping' }); srvPinged = true; }
+    if (now - srvPong > 21000) srvKill();
+  } else srvPinged = false;
 }, 4000);
 /** Between moves: hand seats of dropped players to bots, and catch returning players up. */
 function hostHousekeeping() {
@@ -1912,18 +1985,31 @@ function guestMessage(m) {
   if (!m || typeof m !== 'object') return;
   if (m.t === 'pong') { lastPong = Date.now(); return; }
   if (m.t === 'clock') { clock = { p: m.p, ends: Date.now() + (+m.ms || 0) }; return; }
+  if (m.t === 'away') { net.away = new Set(Array.isArray(m.seats) ? m.seats : []); if (S && !atHome) renderPlayers(); return; }
   if (m.t === 'queue') { lobbyStatus(`Looking for players. ${m.waiting} waiting; a game starts within a few seconds.`); return; }
   if (m.t === 'lobby') {
     const first = !net.lobby; net.lobby = m;
     if (m.code) net.code = m.code; if (m.opts) { net.opts = m.opts; if (net.mode === 'guest' || !m.owner) setRoomBoard(m.opts.board); } net.owner = !!m.owner;
     if (net.server && first) lobbyStatus(net.owner ? 'Room is open. Waiting for players.' : 'Connected. Waiting for the host to start.');
+    if (net.server && net.owner && net.invite) { // room made from the Friends screen: send everyone their invite
+      for (const id of net.invite) srvSend({ t: 'invite', friendId: id });
+      const nm = net.names || []; lobbyStatus(`Invited ${nm.length > 1 ? nm.slice(0, -1).join(', ') + ' and ' + nm[nm.length - 1] : nm[0] || 'your friends'}. They get a pop-up if the game is open, or a notification if they turned those on.`);
+      net.invite = null;
+    }
     renderLobby();
+  }
+  else if (m.t === 'reject' && net.server && /sign in again/i.test(String(m.why)) && !net.retried && net.first) {
+    // The saved sign-in is no longer good (signed out elsewhere, or the server was reset). Start a fresh one and try once more.
+    const first = net.first, name = net.name, extra = { retried: true, invite: net.invite, names: net.names };
+    account.token = null; account.user = null; try { localStorage.removeItem('ft-token'); } catch (e) {}
+    srvKill(); serverRoom(first, name, extra);
   }
   else if (m.t === 'reject') { const why = String(m.why || 'The host closed the room.'); const inGame = net.started; leaveNet(); if (inGame) guestLost(why); else { net.code = ''; lobbyStatus(why); $('lobbyList').textContent = ''; } }
   else if (m.t === 'start' || m.t === 'sync') {
     net.started = true; net.chain = Promise.resolve(); net.quick = false;
     if (m.code) net.code = m.code;
     if (m.board && !net.owner) setRoomBoard(m.board);
+    net.away = new Set(Array.isArray(m.away) ? m.away : []);
     if ($('lobbyDlg').open) $('lobbyDlg').close();
     beginGame(fromView(m.view), m.you);
   }
@@ -2112,6 +2198,9 @@ async function ensureAccount() {
   return account.user;
 }
 const srv = { ws: null, open: false, wait: null };
+let srvPong = Date.now(), srvPinged = false, beat = 0; // when the game server last answered; whether we are currently checking it
+/** Drop a link that has stopped answering. Whoever was using it is told, and reconnects. */
+function srvKill() { const ws = srv.ws; srvPong = Date.now(); if (!ws) return; try { ws.close(); } catch (e) {} if (srv.ws === ws) { srv.ws = null; ws.onclose = null; const was = srv.open; srv.open = false; if (was) srvDropped(); } }
 const srvSend = (m) => { try { srv.ws.send(JSON.stringify(m)); } catch (e) {} };
 function srvConnect() {
   if (srv.open) return Promise.resolve();
@@ -2120,8 +2209,8 @@ function srvConnect() {
     await ensureAccount();
     await new Promise((resolve, reject) => {
       const ws = srv.ws = new WebSocket(serverUrl().replace(/^http/, 'ws') + '/ws');
-      ws.onopen = () => { srv.open = true; lastPong = Date.now(); srvSend({ t: 'hello', token: account.token, name: $('nameInp').value.trim() || account.user.name }); resolve(); };
-      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'pong') lastPong = Date.now(); else if (m.t === 'invited') showInvite(m); else if (net.server) guestOnData(m); };
+      ws.onopen = () => { srv.open = true; srvPong = Date.now(); srvSend({ t: 'hello', token: account.token, name: $('nameInp').value.trim() || account.user.name }); resolve(); };
+      ws.onmessage = (e) => { let m; try { m = JSON.parse(e.data); } catch (err) { return; } if (m.t === 'pong') srvPong = Date.now(); else if (m.t === 'invited') showInvite(m); else if (net.server) guestOnData(m); };
       ws.onclose = () => { const was = srv.open; srv.open = false; if (srv.ws === ws) srv.ws = null; if (was) srvDropped(); else reject(new Error('closed')); };
     });
   })().finally(() => { srv.wait = null; });
@@ -2130,8 +2219,22 @@ function srvConnect() {
 /** The link to the server dropped. In a game, get back in quietly; the server keeps your seat. */
 function srvDropped() {
   if (!net.server) return;
-  if (!net.started) { if ($('lobbyDlg').open) lobbyStatus('Lost the connection to the game server. Leave and try again.'); return; }
   const code = net.code, me = net.peer;
+  if (!net.started) {
+    // Still in the waiting room: reconnect and get back to where we were, without the player doing anything.
+    if (!$('lobbyDlg').open) return;
+    lobbyStatus('Reconnecting to the game server\u2026');
+    const first = net.first, back = async (n) => {
+      if (net.peer !== me || net.started) return;
+      try {
+        await srvConnect(); if (net.peer !== me) return;
+        srvSend({ t: 'hello', token: account.token, name: net.name });
+        srvSend(code ? { t: 'join', code } : first); // the server holds your seat (and your room) for a short while after a dropped link
+        net.lobby = null;
+      } catch (e) { if (n < 5) setTimeout(() => back(n + 1), 1200 * (n + 1)); else if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection, then leave and try again.'); }
+    };
+    return void back(0);
+  }
   const again = async (n) => {
     if (net.peer !== me) return;
     try { await srvConnect(); if (net.peer === me) srvSend({ t: 'join', code }); }
@@ -2139,14 +2242,23 @@ function srvDropped() {
   };
   again(0);
 }
-async function serverRoom(first, name) {
+async function serverRoom(first, name, extra) {
   leaveNet();
-  Object.assign(net, { mode: 'guest', server: true, name: name || 'Player', code: first.code || '', quick: first.t === 'quick' });
+  Object.assign(net, { mode: 'guest', server: true, name: name || 'Player', code: first.code || '', quick: first.t === 'quick', first, ...(extra || {}) });
   const me = net.peer = { destroy() { srvSend({ t: 'leave' }); } };
   net.hostConn = { get open() { return srv.open; }, send: srvSend };
   net.wake = () => { if (net.peer === me && !srv.open && !srv.wait) srvDropped(); };
   openLobby(); lobbyStatus(net.quick ? 'Looking for players.' : 'Connecting.');
-  try { await srvConnect(); } catch (e) { if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection and try again.'); return; }
+  // A link that has been quiet for a while (phone asleep, network changed) is replaced rather than trusted.
+  if (srv.open && Date.now() - srvPong > 9000) {
+    const t = Date.now(); srvSend({ t: 'ping' });
+    for (let k = 0; k < 15 && srvPong < t; k++) await sleep(100); // a live link answers at once
+    if (srvPong < t) { const ws = srv.ws; srv.ws = null; srv.open = false; if (ws) { ws.onclose = null; try { ws.close(); } catch (e) {} } }
+    if (net.peer !== me) return;
+  }
+  let ok = false;
+  for (let n = 0; n < 3 && !ok && net.peer === me; n++) { try { await srvConnect(); ok = true; } catch (e) { await sleep(900 * (n + 1)); } }
+  if (!ok) { if (net.peer === me) lobbyStatus('Could not reach the game server. Check your connection and try again.'); return; }
   if (net.peer !== me) return;
   srvSend({ t: 'hello', token: account.token, name: net.name }); srvSend(first);
 }
@@ -2161,29 +2273,25 @@ const nativeApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform
 const plugin = (name) => (nativeApp() && window.Capacitor.Plugins ? window.Capacitor.Plugins[name] : null);
 function renderAccount() {
   const on = !!serverUrl(), u = account.user;
-  for (const id of ['homeQuick', 'homeGames', 'homeAccount']) $(id).hidden = !on;
+  for (const id of ['homeQuick', 'homeGames', 'homeAccount', 'palsBtn']) $(id).hidden = !on;
+  $('signedAs').hidden = !(on && u && u.signedIn.length); if (u) $('signedName').textContent = u.name;
   if (!u) return;
-  if (!$('nameInp').value) $('nameInp').value = u.name === 'Player' ? '' : u.name;
+  $('nameInp').value = u.name === 'Player' ? '' : u.name; // the account name is the one name used online
   if (premium !== !!u.premium) { premium = !!u.premium; try { localStorage.setItem('ft-premium', premium ? '1' : '0'); } catch (e) {} refreshBoards(); if (!ownsBoard(chosenTheme) && atHome) pickBoard('maple'); }
+  if ($('palsDlg').open) renderFriends();
   if (!$('acctDlg').open) return;
+  if ($('acctDlg').classList.contains('first') && u.signedIn.length) { $('acctDlg').classList.remove('first'); acctMsg('You are signed in. Your friends and results now follow you to any device.'); } // signed in from the welcome card: show the full account
+  $('acctTitle').textContent = $('acctDlg').classList.contains('first') ? 'Sign in' : 'Account';
   $('premiumText').textContent = u.premium ? 'Premium is on: every board is unlocked and there are no ads.' : 'Have a promo code? Enter it here to unlock every premium feature.'; $('promoBox').hidden = !!u.premium;
   if (document.activeElement !== $('acctName')) $('acctName').value = u.name;
   const guest = !u.signedIn.length;
   $('acctWho').textContent = guest ? 'You are playing as a guest. Sign in to keep your friends and results on every device.' : 'Signed in with ' + u.signedIn.map((x) => (x.provider === 'email' ? x.label : x.provider === 'google' ? 'Google' : 'Apple')).join(' and ') + '.';
   $('acctStats').textContent = `${u.played} ${u.played === 1 ? 'game' : 'games'} played online, ${u.won} won.`;
-  $('signOut').hidden = guest; $('friendCode').textContent = u.friendCode;
+  $('signOut').hidden = guest;
   $('appleBtn').hidden = !(u.providers.apple && (APPLE_SERVICE_ID || plugin('SocialLogin')));
   $('googleNative').hidden = !(u.providers.google && plugin('SocialLogin'));
   $('googleBtn').hidden = !(u.providers.google && GOOGLE_CLIENT_ID && !nativeApp());
   $('pushBtn').hidden = !plugin('PushNotifications');
-  const list = $('friendList'); list.textContent = '';
-  u.friends.forEach((f) => {
-    const li = document.createElement('li'), dot = document.createElement('span'), nm = document.createElement('span');
-    dot.className = 'on' + (f.online ? ' yes' : ''); dot.title = f.online ? 'Online' : 'Offline'; nm.className = 'nm'; nm.textContent = f.name;
-    li.append(dot, nm, button('Remove', async () => { try { account.user = (await api('/friends/' + f.id, 'DELETE')).user; renderAccount(); } catch (e) { acctMsg(e.message); } }));
-    list.appendChild(li);
-  });
-  if (!u.friends.length) { const li = document.createElement('li'); li.textContent = 'No friends yet. Swap friend codes to add each other.'; list.appendChild(li); }
 }
 async function finishSignIn(path, body) {
   try { setSession(await api(path, 'POST', body)); acctMsg('You are signed in.'); $('codeBox').hidden = true; }
@@ -2224,19 +2332,75 @@ async function freshGuest() { // sign out or delete: start again as a new guest 
   try { await ensureAccount(); } catch (e) {}
   renderAccount();
 }
-async function openAccount() {
-  acctMsg(''); $('acctDlg').showModal();
+const palsMsg = (t) => { $('palsMsg').textContent = t || ''; };
+const picked = new Set(); // friends ticked on the Friends screen
+function renderFriends() {
+  const u = account.user, list = $('friendList'); list.textContent = '';
+  if (!u) return;
+  $('friendCode').textContent = u.friendCode;
+  for (const id of [...picked]) if (!u.friends.some((f) => f.id === id)) picked.delete(id);
+  u.friends.forEach((f) => {
+    const li = document.createElement('li'), lab = document.createElement('label'), box = document.createElement('input'), dot = document.createElement('span'), nm = document.createElement('span');
+    box.type = 'checkbox'; box.checked = picked.has(f.id); box.disabled = !box.checked && picked.size >= 5;
+    box.onchange = () => { if (box.checked) picked.add(f.id); else picked.delete(f.id); renderFriends(); };
+    dot.className = 'on' + (f.online ? ' yes' : ''); dot.title = f.online ? 'Online' : 'Offline'; nm.className = 'nm'; nm.textContent = f.name + (f.online ? '' : ' (offline)');
+    lab.append(box, dot, nm);
+    li.append(lab, button('Remove', async () => { try { account.user = (await api('/friends/' + f.id, 'DELETE')).user; renderAccount(); } catch (e) { palsMsg(e.message); } }));
+    list.appendChild(li);
+  });
+  if (!u.friends.length) { const li = document.createElement('li'); li.textContent = 'No friends yet. Swap friend codes to add each other.'; list.appendChild(li); }
+  $('palsPlay').disabled = !picked.size;
+  $('palsPlay').textContent = picked.size ? `Create a game with ${picked.size === 1 ? u.friends.find((f) => picked.has(f.id)).name : picked.size + ' friends'}` : 'Create a game';
+}
+async function openPals() {
+  palsMsg(''); $('palsDlg').showModal();
+  try { await ensureAccount(); account.user = (await api('/me')).user; } catch (e) { palsMsg('Could not reach the game server. Check your connection.'); }
+  renderAccount(); renderFriends();
+}
+/** Open a room and invite the ticked friends to it, so nobody has to type a code. */
+function playWithFriends() {
+  const ids = [...picked]; if (!ids.length) return;
+  const names = account.user.friends.filter((f) => picked.has(f.id)).map((f) => f.name);
+  $('palsDlg').close(); picked.clear();
+  const o = { ...gameOpts(), teams: null, double: false, timer: 0, pace: 'live' };
+  serverRoom({ t: 'create', seats: Math.max(2, Math.min(6, ids.length + 1)), opts: o }, myName(), { invite: ids, names });
+}
+async function openAccount(first) {
+  acctMsg(''); $('acctDlg').classList.toggle('first', !!first); $('acctTitle').textContent = first ? 'Sign in' : 'Account'; $('acctDlg').showModal();
   try { await ensureAccount(); account.user = (await api('/me')).user; } catch (e) { acctMsg('Could not reach the game server. Check your connection.'); }
   renderAccount(); setupGoogleButton();
 }
+/** First visit with a game server: offer sign-in once, without getting in the way of playing. */
+async function maybeWelcome() {
+  let seen = true; try { seen = localStorage.getItem('ft-welcomed') === '1'; } catch (e) {}
+  if (!serverUrl() || seen || /^#join-/.test(location.hash)) return; // someone following an invite link goes straight to the room
+  let u = null; try { u = await ensureAccount(); } catch (e) { return; }
+  if (!u) return;
+  if (u.signedIn.length) { try { localStorage.setItem('ft-welcomed', '1'); } catch (e) {} return; }
+  if (!atHome || document.querySelector('dialog[open]')) return; // busy: ask on the next visit instead
+  const ways = ['your email', u.providers.apple && (APPLE_SERVICE_ID || plugin('SocialLogin')) && 'Apple', u.providers.google && (GOOGLE_CLIENT_ID || plugin('SocialLogin')) && 'Google'].filter(Boolean);
+  $('welcomeTitle').textContent = 'Welcome to ' + GAME_NAME;
+  $('welcomeHow').textContent = `It takes a moment with ${ways.length > 1 ? ways.slice(0, -1).join(', ') + ' or ' + ways[ways.length - 1] : ways[0]}. No password to remember.`;
+  $('welcomeDlg').showModal();
+}
+$('welcomeDlg').addEventListener('close', () => { try { localStorage.setItem('ft-welcomed', '1'); } catch (e) {} });
+$('welcomeGuest').onclick = () => $('welcomeDlg').close();
+$('welcomeSign').onclick = () => { $('welcomeDlg').close(); openAccount(true); };
 async function openGames() {
   const list = $('gamesList'); list.textContent = ''; $('gamesDlg').showModal();
   let games = [];
-  try { await ensureAccount(); games = (await api('/games')).games; } catch (e) { const li = document.createElement('li'); li.textContent = 'Could not reach the game server.'; list.appendChild(li); return; }
+  let mins = 2;
+  try { await ensureAccount(); const r = await api('/games'); games = r.games; mins = +r.abandonMinutes || 2; } catch (e) { const li = document.createElement('li'); li.textContent = 'Could not reach the game server.'; list.appendChild(li); return; }
+  $('gamesNote').textContent = `A live game closes ${mins} ${mins === 1 ? 'minute' : 'minutes'} after the last player leaves it. A game at your own pace waits 30 days for a move.`;
   games.forEach((g) => {
     const li = document.createElement('li'), nm = document.createElement('span');
     nm.className = 'nm'; nm.textContent = `${g.players.join(', ')}. ${g.yourTurn ? 'Your turn.' : g.turn + "'s turn."}${g.pace === 'async' ? ' At your own pace.' : ''}`;
-    li.append(nm, button(g.yourTurn ? 'Play' : 'Open', () => { $('gamesDlg').close(); joinRoom(myName(), g.code); }, g.yourTurn));
+    const quit = button('Leave game', async () => {
+      if (!quit.dataset.sure) { quit.dataset.sure = '1'; quit.textContent = g.others ? 'Tap again: a bot takes your seat' : 'Tap again: this ends the game'; return; } // asked twice, because it cannot be undone
+      try { await api('/games/leave', 'POST', { code: g.code }); } catch (e) {}
+      openGames();
+    });
+    li.append(nm, button('Rejoin', () => { $('gamesDlg').close(); joinRoom(myName(), g.code); }, g.yourTurn), quit);
     list.appendChild(li);
   });
   if (!games.length) { const li = document.createElement('li'); li.textContent = 'No games in progress. Games you start in a room show up here until they finish.'; list.appendChild(li); }
@@ -2249,7 +2413,11 @@ if (window.visualViewport) { // keep dialogs inside the part of the screen the k
 function showMode() {
   const mode = document.querySelector('input[name=mode]:checked').value, setup = mode !== 'join', n = +$('countSel').value, local = mode === 'bots' || mode === 'pass';
   $('countRow').hidden = !setup; $('teamRow').hidden = !setup; $('houseRow').hidden = !setup; $('boardRow').hidden = !setup;
-  $('codeRow').hidden = mode !== 'join'; $('nameRow').hidden = local; $('seatBox').hidden = !local;
+  $('codeRow').hidden = mode !== 'join'; $('seatBox').hidden = !local;
+  // With a game server your name lives in Account only. Without one there is no account, so the box stays here.
+  const acct = !!serverUrl(), shown = (account.user && account.user.name) || $('nameInp').value.trim() || 'Player';
+  $('nameRow').hidden = local || acct; $('nameNote').hidden = local || !acct;
+  $('nameNote').textContent = `You will appear as ${shown}. Change your name under Account on the home screen.`;
   $('paceRow').hidden = !(mode === 'host' && serverUrl()); $('timerRow').hidden = mode !== 'host' || (!$('paceRow').hidden && $('paceChk').checked);
   const t = $('teamSel'); t.options[1].disabled = !(n === 4 || n === 6); t.options[2].disabled = n !== 6; t.options[3].disabled = !(n === 2 || n === 3);
   if (t.selectedOptions[0] && t.selectedOptions[0].disabled) t.value = '';
@@ -2257,7 +2425,7 @@ function showMode() {
   $('boardSel').value = chosenTheme; $('boardEdit').hidden = chosenTheme !== 'custom';
   if (local) { syncSeats(n, dbl, mode); renderSeats(); }
   const people = local ? seatRows.filter((r) => !r.bot).length : 0, anyBot = local && seatRows.some((r) => r.bot);
-  $('newTitle').textContent = mode === 'host' ? 'Invite friends' : mode === 'join' ? 'Join a room' : people > 1 ? 'Pass and play' : 'Play against bots';
+  $('newTitle').textContent = mode === 'host' ? 'Create a room' : mode === 'join' ? 'Join a room' : people > 1 ? 'Pass and play' : 'Play against bots';
   $('botRow').hidden = !(anyBot || mode === 'host');
   { const on = ['hrJack', 'hrCorner', 'hrJoker'].filter((id) => $(id).checked).length; $('houseRow').querySelector('summary').textContent = 'House rules' + (on ? ` (${on} on)` : ''); }
   const teamNote = !setup ? '' : dbl ? ' Two colors each: you play both of your colors, each with its own hand of five.'
@@ -2279,7 +2447,7 @@ function openNew(mode, code) {
   if (atHome) applyTheme(chosenTheme, true, true); // show your own board behind the dialog, not the one the welcome screen had cycled to
   showMode(); $('newDlg').showModal();
   // Joining: put the cursor where the typing happens, without the page jumping.
-  if (mode === 'modeJoin') { const el = $('nameInp').value ? ($('codeInp').value ? null : $('codeInp')) : $('nameInp'); if (el) el.focus({ preventScroll: true }); }
+  if (mode === 'modeJoin') { const el = $('nameInp').value || $('nameRow').hidden ? ($('codeInp').value ? null : $('codeInp')) : $('nameInp'); if (el) el.focus({ preventScroll: true }); }
 }
 $('paceChk').onchange = showMode;
 $('codeInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
@@ -2310,17 +2478,18 @@ async function openFriends() {
 }
 $('friendsBtn').onclick = () => openFriends();
 $('friendsClose').onclick = () => $('friendsDlg').close();
-$('lbManage').onclick = () => { $('friendsDlg').close(); openAccount(); };
+$('lbManage').onclick = () => { $('friendsDlg').close(); openPals(); };
 $('homeQuick').onclick = () => serverRoom({ t: 'quick' }, myName());
 $('homeGames').onclick = () => openGames();
 $('homeAccount').onclick = () => openAccount();
 $('gamesClose').onclick = () => $('gamesDlg').close();
 $('acctClose').onclick = () => $('acctDlg').close();
 $('acctSave').onclick = async () => { try { account.user = (await api('/me', 'POST', { name: $('acctName').value })).user; $('nameInp').value = account.user.name; acctMsg('Name saved.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
-$('copyCode').onclick = async () => { try { await navigator.clipboard.writeText(account.user.friendCode); acctMsg('Friend code copied.'); } catch (e) { acctMsg('Your friend code is ' + account.user.friendCode + '.'); } };
+$('copyCode').onclick = async () => { try { await navigator.clipboard.writeText(account.user.friendCode); palsMsg('Friend code copied.'); } catch (e) { palsMsg('Your friend code is ' + account.user.friendCode + '.'); } };
+$('palsBtn').onclick = () => openPals(); $('palsClose').onclick = () => $('palsDlg').close(); $('palsPlay').onclick = () => playWithFriends();
 $('promoGo').onclick = async () => { try { account.user = (await api('/promo/redeem', 'POST', { code: $('promoInp').value })).user; $('promoInp').value = ''; acctMsg('Code accepted. Premium is on.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
 $('promoInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('promoGo').click(); });
-$('friendAdd').onclick = async () => { try { account.user = (await api('/friends', 'POST', { code: $('friendInp').value })).user; $('friendInp').value = ''; acctMsg('Friend added.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
+$('friendAdd').onclick = async () => { try { account.user = (await api('/friends', 'POST', { code: $('friendInp').value })).user; $('friendInp').value = ''; palsMsg('Friend added.'); renderAccount(); } catch (e) { palsMsg(e.message); } };
 $('emailSend').onclick = async () => {
   try { const r = await api('/auth/email/start', 'POST', { email: $('emailInp').value }); $('codeBox').hidden = false; acctMsg('We sent a 6-digit code to that address.'); if (r.devCode) $('emailCode').value = r.devCode; $('emailCode').focus({ preventScroll: true }); }
   catch (e) { acctMsg(e.message); }
@@ -2373,6 +2542,7 @@ $('soundChk').onchange = (e) => setSound(e.target.checked);
 $('sndBtn').onclick = () => setSound(!soundOn);
 $('sndBtn').setAttribute('aria-pressed', String(soundOn)); $('sndBtn').classList.toggle('mute', !soundOn);
 $('buzzChk').checked = buzzOn; $('buzzChk').onchange = (e) => { buzzOn = e.target.checked; setPref('ft-buzz', buzzOn); buzz(20); };
+$('saverChk').checked = saver; $('saverChk').onchange = (e) => { saver = e.target.checked; setPref('ft-saver', saver); document.body.classList.toggle('saver', saver); if (atHome) homeMotion(!saver); };
 $('symChk').onchange = (e) => { symbolsOn = e.target.checked; setPref('ft-symbols', symbolsOn); drawPegs(); refresh(); };
 { const w = GAME_NAME.split(' '), last = w.pop(), el = $('homeTitle'); el.textContent = w.length ? w.join(' ') + ' ' : ''; const sp = document.createElement('span'); sp.textContent = last; el.appendChild(sp); }
 try { $('nameInp').value = localStorage.getItem('ft-name') || ''; const b = localStorage.getItem('ft-bot'); if (b === 'easy' || b === 'hard') $('botSel').value = b; } catch (e) {}
@@ -2406,10 +2576,11 @@ $('againBtn').onclick = () => {
   const cols = S.colors ? Array.from({ length: P }, (_, i) => (dbl ? [S.colors[i], S.colors[i + P]] : [S.colors[i]])) : undefined;
   startLocal(S.players.slice(0, P).map((x) => ({ name: x.name, bot: !!x.bot })), o, cols || defaultColors(P, dbl));
 };
-window.__ft = { get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
+window.__ft = { homeOnly: (what) => { if (what === 'still') demoHold = true; if (what === 'nocycle') clearInterval(cycleTimer); }, dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
   get theme() { return theme.id; }, applyTheme, flyTo, newGame, goHome, setSpeed: (v) => { speed = v; } };
 goHome();
 { const m = /^#join-([A-Za-z0-9]{5,6})$/.exec(location.hash); if (m) openNew('modeJoin', m[1].toUpperCase()); } // opened from an invite link
+setTimeout(maybeWelcome, 600);
 })();
 </script>
 </body>

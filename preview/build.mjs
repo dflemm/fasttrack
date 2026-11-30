@@ -18,8 +18,11 @@ const peer = esc(buildSync({
   stdin: { contents: "import { Peer } from 'peerjs'; window.Peer = Peer;", resolveDir: root }, bundle: true, format: 'iife',
   minify: true, write: false, target: 'es2019', legalComments: 'none',
 }).outputFiles[0].text);
+const stamp = new Date().toISOString().slice(0, 16).replace('T', ' ') + ' UTC'; // shown at the bottom of Options
 const html = readFileSync(join(root, 'preview/template.html'), 'utf8').replace('/*ENGINE*/', () => js).replace('/*PEER*/', () => peer)
-  .replace('/*ICON64*/', () => icon('icon-64.png')).replace('/*ICON180*/', () => icon('icon-180.png'));
+  .replace('/*ICON64*/', () => icon('icon-64.png')).replace('/*ICON180*/', () => icon('icon-180.png')).replace('/*BUILD*/', () => stamp);
+// The same stamp goes to the server, which reports it at /health, so you can see at a glance that both halves are up to date.
+writeFileSync(join(root, 'server/build.txt'), stamp + '\n');
 // The same rules engine, as a module the game server imports.
 buildSync({ entryPoints: [join(root, 'engine/src/engine.ts')], bundle: true, format: 'esm', platform: 'node', target: 'node20', outfile: join(root, 'server/engine.mjs') });
 mkdirSync(join(root, 'dist'), { recursive: true });

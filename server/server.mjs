@@ -35,6 +35,7 @@ const APPLE = { team: env.APPLE_TEAM_ID, keyId: env.APPLE_KEY_ID, key: key(env.A
 const FCM = env.FCM_SERVICE_ACCOUNT ? JSON.parse(env.FCM_SERVICE_ACCOUNT) : null;
 const db = openDb(env.DB_FILE || path.join(DIR, 'fasttrack.db'));
 const WEB_FILE = env.WEB_FILE || path.join(DIR, '..', 'index.html');
+let BUILD = 'unknown'; try { BUILD = fs.readFileSync(path.join(DIR, 'build.txt'), 'utf8').trim(); } catch (e) {} // written by the build; shown at /health
 
 const now = () => Date.now();
 const sha = (s) => crypto.createHash('sha256').update(s).digest('hex');
@@ -185,7 +186,7 @@ const server = http.createServer(async (req, res) => {
   if (req.method === 'OPTIONS') { res.writeHead(204); return res.end(); }
   const url = new URL(req.url, 'http://x'), route = `${req.method} ${url.pathname}`, ip = ipOf(req);
   try {
-    if (route === 'GET /health') return json(res, 200, { ok: true, rooms: rooms.size, online: online.size });
+    if (route === 'GET /health') return json(res, 200, { ok: true, version: BUILD, rooms: rooms.size, online: online.size });
     if (route === 'GET /' || route === 'GET /index.html') {
       if (!fs.existsSync(WEB_FILE)) return fail(res, 404, 'The game page is not on this server.');
       res.writeHead(200, { ...SAFE, 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-cache', 'x-frame-options': 'DENY', 'permissions-policy': 'camera=(), microphone=(), geolocation=()',

@@ -468,7 +468,8 @@ export function legalMoves(state: GameState, cardId: number): Move[] {
     for (const o of team) {
       const q = state.players[o], g = q.pegs.findIndex((x) => x.zone === 'bull');
       if (g < 0) continue;
-      const to: Peg = { zone: 'main', idx: ftIndex(q.seat), fast: false };
+      // A peg leaving the bull's eye lands on its own colour's corner, so it is on the fast track and must move next.
+      const to: Peg = { zone: 'main', idx: ftIndex(q.seat), ...cornerFlags(state, q.seat, ftIndex(q.seat)) };
       const land = landing(state, o, to);
       if (land.ok) moves.push({ key: `b:${ref({ p: o, g })}`, type: 'bullExit', p: o, g, to, path: [{ zone: 'main', idx: to.idx }], bump: land.bump });
     }

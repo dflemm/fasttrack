@@ -142,13 +142,13 @@ const E0 = FT.homeEntrance(0), X0 = FT.penExit(0);
   ok(keys(t, 'A').includes('x') && keys(t, 'A').includes('m:fwd:2>main.41'), 'once it moves off the corner, other pegs and the pen are free again');
 }
 {
-  // Backing onto a corner counts too; a swap or leaving the bull's eye does not.
+  // Backing onto a corner counts too, and so does leaving the bull's eye.
   let s = setup(['4', 'A', '2', '9', '10'], [{ zone: 'main', idx: 18 }, { zone: 'pen', idx: 1 }]);
   s = FT.applyMove(s, card(s, '4'), 'm:back:0>main.14'); s.turn = 0;
   eq(keys(s, 'A'), ['m:fwd:0>main.15', 'm:fwd:0>main.28'], 'backing onto a corner also counts as on the fast track');
   let b = setup(['K', 'A', '2', '9', '10'], [{ zone: 'bull', idx: 0 }, { zone: 'pen', idx: 1 }]);
   b = FT.applyMove(b, card(b, 'K'), 'b:0');
-  ok(keys(b, 'A').includes('x'), 'a peg that left the bull\'s eye does not freeze the others');
+  eq(keys(b, 'A'), ['m:fwd:0>main.1'], 'a peg that left the bull\'s eye must move before the others');
 }
 // --- bull's eye
 {
@@ -160,7 +160,7 @@ const E0 = FT.homeEntrance(0), X0 = FT.penExit(0);
   eq(keys(s, 'A'), ['x'], 'ace cannot leave the bull\'s eye');
   eq(keys(s, 'K'), ['b:0'], 'king leaves the bull\'s eye');
   s = FT.applyMove(s, card(s, 'K'), 'b:0');
-  eq(s.players[0].pegs[0], { zone: 'main', idx: 0, fast: false }, 'bull\'s eye exits to own corner');
+  eq(s.players[0].pegs[0], { zone: 'main', idx: 0, fast: false, landed: true }, 'bull\'s eye exits to own corner');
 }
 {
   const s = setup(['A', '2', '3', '9', '10'], [{ zone: 'main', idx: 14 }]);
@@ -292,6 +292,28 @@ function teamSetup(ranks: FT.Rank[]) {
   s = setup(['J', '3', '2', '9', '10'], [{ zone: 'main', idx: 28, fast: true }], [{ zone: 'main', idx: 20 }]);
   t = FT.applyMove(s, card(s, 'J'), 's:0.0-1.0');
   eq(t.players[1].pegs[0], { zone: 'main', idx: 28, fast: true }, 'the other player\'s peg swapped onto a corner is on the fast track for them');
+  // Leaving the bull's eye: the peg lands on its own colour's corner and must move before anything else.
+  s = setup(['K', '3', '2', '9', 'A'], [{ zone: 'bull', idx: 0 }, { zone: 'main', idx: 30 }]);
+  t = FT.applyMove(s, card(s, 'K'), 'b:0');
+  eq(t.players[0].pegs[0], { zone: 'main', idx: 0, fast: false, landed: true }, 'a peg leaving the bull\'s eye is on the fast track at its own colour');
+  eq(t.turn, 0, 'a King plays again');
+  mustMove(t, 0, 'after leaving the bull\'s eye that peg must move first');
+  t.turn = 0; t.players[0].hand = setup(['3', 'A', '9', '10', '8'], []).players[0].hand;
+  eq(keys(t, '3'), ['m:fwd:0>main.3'], 'from its own colour it can only walk on toward home');
+  eq(keys(t, 'A'), ['m:fwd:0>main.1'], 'no new peg may leave the pen while a peg is on the fast track');
+  let u2 = FT.applyMove(t, card(t, '3'), 'm:fwd:0>main.3');
+  eq(u2.players[0].pegs[0], { zone: 'main', idx: 3, fast: false }, 'once it walks off the corner it is an ordinary peg again');
+  u2.turn = 0; u2.players[0].hand = setup(['2', 'A', '9', '10', '8'], []).players[0].hand;
+  ok(keys(u2, '2').includes('m:fwd:1>main.32') && keys(u2, 'A').includes('x'), 'and the other pegs are free to move again');
+  // Two pegs on the fast track: the one nearest its exit goes first, then the other.
+  s = setup(['2', '3', '5', '9', '10'], [{ zone: 'main', idx: 28, fast: true }, { zone: 'main', idx: 56, fast: true }, { zone: 'main', idx: 33 }]);
+  ok(FT.legalMoves(s, card(s, '2')).every((m) => m.type === 'move' && m.parts[0].g === 1), 'with two pegs on the fast track, the one nearest its own colour moves first');
+  t = FT.applyMove(s, card(s, '5'), 'm:fwd:1>main.3'); t.turn = 0; t.players[0].hand = setup(['2', '3', '9', '10', '8'], []).players[0].hand;
+  ok(FT.legalMoves(t, card(t, '2')).every((m) => m.type === 'move' && m.parts[0].g === 0), 'when it has left, the next fast-track peg must move');
+  // A 7 with a peg on the fast track: the split has to start with that peg.
+  s = setup(['7', '3', '5', '9', '10'], [{ zone: 'main', idx: 70, fast: true }, { zone: 'main', idx: 33 }]);
+  ok(FT.legalMoves(s, card(s, '7')).every((m) => m.type === 'move' && m.parts[0].g === 0), 'a 7 must move the fast-track peg first, alone or as the first part of a split');
+  ok(FT.legalMoves(s, card(s, '7')).some((m) => m.type === 'move' && m.parts.length === 2 && m.parts[1].g === 1), 'once the split takes it off the fast track, the rest may go to another peg');
   // House rule off: corners mark nothing, as before.
   s = setup(['5', '2', '3', '9', '10'], [{ zone: 'main', idx: 23 }]); s.rules.cornerIsFastTrack = false;
   t = FT.applyMove(s, card(s, '5'), 'm:fwd:0>main.28');
