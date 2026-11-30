@@ -88,7 +88,8 @@ function createGame(opts) {
       pegs: [0, 1, 2, 3].map((s) => ({ zone: "pen", idx: s, fast: false }))
     });
   });
-  let contenders = state.players.map((_, i) => i);
+  if (double) for (let i = n / 2; i < n; i++) state.players[i].deck = clone(state.players[i - n / 2].deck);
+  let contenders = state.players.map((_, i) => i).filter((i) => !double || i < n / 2);
   while (contenders.length > 1) {
     const round = contenders.map((p) => {
       const d = state.players[p].deck;
@@ -99,8 +100,18 @@ function createGame(opts) {
     contenders = round.filter((c) => CUT_ORDER.indexOf(c.card.rank) === best).map((c) => c.p);
   }
   state.turn = contenders[0];
-  for (let p = 0; p < n; p++) drawTo(state, p, HAND_SIZE);
+  for (let p = 0; p < (double ? n / 2 : n); p++) {
+    drawTo(state, p, HAND_SIZE);
+    shareCards(state, p);
+  }
   return state;
+}
+function shareCards(state, p) {
+  if (!state.double) return;
+  const n = state.players.length, a = state.players[p], b = state.players[(p + n / 2) % n];
+  b.deck = clone(a.deck);
+  b.hand = clone(a.hand);
+  b.discard = clone(a.discard);
 }
 function drawTo(state, p, size) {
   const pl = state.players[p];
@@ -419,6 +430,7 @@ function applyMove(prev, cardId, moveKey) {
   if (side.every((o) => state.players[o].pegs.every((x) => x.zone === "home"))) {
     state.winner = p;
     state.winners = side;
+    shareCards(state, p);
     return state;
   }
   if (PLAY_AGAIN.has(card.rank)) {
@@ -427,6 +439,7 @@ function applyMove(prev, cardId, moveKey) {
     drawTo(state, p, HAND_SIZE);
     state.turn = (p + 1) % state.players.length;
   }
+  shareCards(state, p);
   return state;
 }
 function viewFor(state, viewer) {

@@ -175,7 +175,7 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 #newDlg .opts, #acctDlg .opts { gap: 9px; }
 .acctbox { background: var(--page); border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
 .acctbox h3 { margin: 0; }
-#acctDlg.first #premiumBox, #acctDlg.first #friendsBox, #acctDlg.first #acctStats, #acctDlg.first #acctDelete, #acctDlg.first #signOut, #acctDlg.first #pushBtn { display: none; } /* first visit: just the sign-in part */
+#acctDlg.first #premiumBox, #acctDlg.first #acctStats, #acctDlg.first #acctDelete, #acctDlg.first #outBox, #acctDlg.first #pushBtn { display: none; } /* first visit: just the sign-in part */
 .inline { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .inline input { flex: 1 1 120px; width: auto; }
 #friendList, #gamesList { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -186,8 +186,7 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 #friendList label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; cursor: pointer; }
 #friendList input { width: 20px; height: 20px; flex: none; }
 #friendList .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#acctDelete { margin-left: auto; display: inline-flex; align-items: center; gap: 6px; color: #fff; background: #b3261e; border-color: #8c1d18; }
-#acctDelete svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+
 .on { width: 10px; height: 10px; border-radius: 50%; background: var(--line); flex: none; }
 .on.yes { background: #37c871; }
 #acctMsg { min-height: 1.3em; margin: 0; color: var(--accent); }
@@ -207,6 +206,9 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 body:not(.home) #palsBtn { display: none; }
 #signedAs { margin: 0; align-self: flex-start; font-size: .8rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #signedAs b { color: var(--ink); }
+#guestLine { align-self: flex-start; max-width: 100%; margin: 0; padding: 2px 0; border: 0; background: none; font: inherit; font-size: .8rem; color: var(--muted); text-align: left; cursor: pointer; }
+#guestLine b { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+#guestLine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 #homeAccount svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 body.home #friendsBtn { order: -1; }
 body:not(.home) #homeAccount, body:not(.home) #homeTut { display: none; }
@@ -311,6 +313,13 @@ dialog table { border-collapse: collapse; width: 100%; font-size: .92rem; }
 dialog td { border-top: 1px solid var(--line); padding: 5px 6px; vertical-align: top; }
 dialog td:first-child { font-weight: 700; white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
+.row.center { justify-content: center; }
+.btn.big { min-width: 9.5em; }
+.dhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
+.dhead h2 { margin: 0; min-width: 0; }
+.dhead .iconbtn { flex: none; }
+.btn.danger { color: #fff; background: #b3261e; border-color: #8c1d18; }
+.btn.danger:disabled { opacity: .45; }
 
 /* board */
 .b-rim { fill: var(--rim); } .b-face { fill: url(#faceGrad); }
@@ -339,7 +348,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
   <span class="tag" id="modeTag">Playing bots</span>
   <span class="spacer"></span>
   <button class="btn" id="newBtn" type="button">Menu</button>
-  <button class="btn" id="homeAccount" type="button" title="Account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"></path></svg><span>Account</span></button>
+  <button class="btn" id="homeAccount" type="button" title="Account" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"></circle><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7"></path></svg><span id="acctLabel">Account</span></button>
   <button class="btn iconbtn" id="palsBtn" type="button" aria-label="Friends" title="Friends" hidden>
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.2"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M15.5 5.2a3.2 3.2 0 0 1 0 5.6M17 14.3c2.3.8 4 3 4 5.7"></path></svg>
   </button>
@@ -368,6 +377,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
   </section>
   <div id="homeTop">
     <p id="signedAs" hidden>Signed in as: <b id="signedName"></b></p>
+    <button type="button" id="guestLine" hidden>Playing as guest · <b>Sign in</b> to save your progress</button>
     <h2 id="homeTitle">Fast Track</h2>
     <p id="homeTag">The card-and-peg race for 2 to 6 players</p>
     <section id="statBar" aria-label="Your record on this device"></section>
@@ -428,7 +438,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 </main>
 
 <dialog id="newDlg">
-  <h2 id="newTitle" tabindex="-1" autofocus style="outline:none">New game</h2>
+  <div class="dhead"><h2 id="newTitle" tabindex="-1" autofocus style="outline:none">New game</h2><button class="btn iconbtn" id="newCancel" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
   <div class="opts">
     <label class="pick" id="nameRow" for="nameInp">Your name <input type="text" id="nameInp" maxlength="14" autocomplete="off" enterkeyhint="done"></label>
     <p class="hint" id="nameNote" hidden style="margin:0"></p>
@@ -453,9 +463,8 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
       <select id="botSel"><option value="easy">Easy</option><option value="medium" selected>Medium</option><option value="hard">Hard</option></select>
     </label>
     <label class="pick" id="timerRow" for="timerSel" hidden>Turn timer
-      <select id="timerSel"><option value="0">Off</option><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option></select>
+      <select id="timerSel"><option value="0">Off (own pace)</option><option value="30">30 seconds</option><option value="60">60 seconds</option><option value="90">90 seconds</option></select>
     </label>
-    <label class="pick" id="paceRow" for="paceChk" hidden>Play at your own pace <input type="checkbox" id="paceChk"></label>
     <details id="houseRow"><summary>House rules</summary>
       <label for="hrJack"><input type="checkbox" id="hrJack"> Jack can swap any two pegs, even two opponents'</label>
       <label for="hrCorner"><input type="checkbox" id="hrCorner"> A peg resting on a corner doesn't have to move first</label>
@@ -463,7 +472,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     </details>
     <p class="hint" id="modeHint" style="margin:0"></p>
   </div>
-  <div class="row"><button class="btn primary" id="startBtn" type="button">Deal</button><button class="btn" id="newCancel" type="button">Cancel</button></div>
+  <div class="row center"><button class="btn primary big" id="startBtn" type="button">Deal</button></div>
 </dialog>
 
 <dialog id="lobbyDlg">
@@ -539,15 +548,19 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 </dialog>
 
 <dialog id="acctDlg">
-  <h2 tabindex="-1" autofocus style="outline:none" id="acctTitle">Account</h2>
+  <div class="dhead"><h2 tabindex="-1" autofocus style="outline:none" id="acctTitle">Account</h2><button class="btn iconbtn danger" id="acctDelete" type="button" aria-label="Delete account" title="Delete account"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"></path></svg></button></div>
   <div class="opts">
     <div class="acctbox">
       <div class="inline"><label for="acctName">Name</label><input type="text" id="acctName" maxlength="14" autocomplete="off" enterkeyhint="done"><button class="btn" id="acctSave" type="button">Save</button></div>
       <p class="hint" id="acctWho" style="margin:0"></p>
       <p class="hint" id="acctStats" style="margin:0"></p>
     </div>
+    <div class="acctbox" id="outBox" hidden>
+      <div class="inline"><button class="btn" id="signOut" type="button">Sign out</button><span class="hint" style="flex:1; min-width:9em">Signs you out on every device.</span></div>
+    </div>
     <div class="acctbox" id="signBox">
-      <h3>Sign in</h3>
+      <h3>Sign in or create an account</h3>
+      <p class="hint" style="margin:0">New here or coming back, it is the same step: enter your email and we send a code. No password.</p>
       <div class="inline"><input type="email" id="emailInp" placeholder="you@example.com" autocomplete="email" aria-label="Email address" enterkeyhint="send"><button class="btn" id="emailSend" type="button">Email me a code</button></div>
       <div class="inline" id="codeBox" hidden><input type="text" id="emailCode" inputmode="numeric" maxlength="6" placeholder="6-digit code" autocomplete="one-time-code" aria-label="Sign-in code" enterkeyhint="done"><button class="btn primary" id="emailVerify" type="button">Sign in</button></div>
       <div class="inline"><button class="btn" id="appleBtn" type="button" hidden>Sign in with Apple</button><div id="googleBtn" hidden></div><button class="btn" id="googleNative" type="button" hidden>Sign in with Google</button></div>
@@ -559,7 +572,25 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     </div>
     <p id="acctMsg" role="status"></p>
   </div>
-  <div class="row"><button class="btn primary" id="acctClose" type="button">Done</button><button class="btn" id="pushBtn" type="button" hidden>Turn on notifications</button><button class="btn" id="signOut" type="button">Sign out</button><button class="btn" id="acctDelete" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4.5h6V7M6.5 7l1 13h9l1-13M10 11v6M14 11v6"></path></svg>Delete account</button></div>
+  <div class="row center"><button class="btn primary big" id="acctClose" type="button">Done</button><button class="btn" id="pushBtn" type="button" hidden>Turn on notifications</button></div>
+</dialog>
+
+<dialog id="outDlg">
+  <h2 tabindex="-1" autofocus style="outline:none">Sign out?</h2>
+  <p style="margin:0">You will be signed out on every device and carry on as a guest here. Your account, friends and results are kept: sign in again with the same details to get them back.</p>
+  <div class="row"><button class="btn primary" id="outGo" type="button">Sign out</button><button class="btn" id="outNo" type="button">Cancel</button></div>
+</dialog>
+
+<dialog id="delDlg">
+  <h2 tabindex="-1" autofocus style="outline:none">Delete your account?</h2>
+  <div class="opts">
+    <p style="margin:0">This permanently deletes your account, friends and results. It cannot be undone.</p>
+    <label for="delInp" id="delAsk" style="font-weight:600"></label>
+    <input type="text" id="delInp" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" enterkeyhint="done" style="width:100%">
+    <p class="hint" id="delShow" style="margin:0; overflow-wrap:anywhere"></p>
+    <p id="delMsg" role="status" style="margin:0"></p>
+  </div>
+  <div class="row"><button class="btn danger" id="delGo" type="button" disabled>Delete account</button><button class="btn" id="delNo" type="button">Cancel</button></div>
 </dialog>
 
 <dialog id="palsDlg">
@@ -666,7 +697,7 @@ $('gameName').textContent = GAME_NAME;
 
 // ---------- themes ----------
 const THEMES = [
-  { id: 'maple', name: 'Amish Maple', free: true, scheme: 'dark', grain: 'wood', v: { page: '#24332b', panel: '#2e4036', ink: '#f4ecd9', muted: '#b9c4b4', line: '#48604f', accent: '#f0c020',
+  { id: 'maple', name: 'Maple', free: true, scheme: 'dark', grain: 'wood', v: { page: '#24332b', panel: '#2e4036', ink: '#f4ecd9', muted: '#b9c4b4', line: '#48604f', accent: '#f0c020',
       board: '#ecd09a', board2: '#dcb679', rim: '#b0864a', track: '#f6e6c2', trackline: '#2a1f14', hole: '#5d4023',
       s0: '#c8322b', s1: '#2e8b4a', s2: '#6d3fa0', s3: '#e8742a', s4: '#f0c020', s5: '#1f6fc4' } },
   { id: 'walnut', name: 'Walnut & Brass', free: true, scheme: 'dark', grain: 'wood', v: { page: '#1b1410', panel: '#2a1f18', ink: '#f1e4cf', muted: '#b5a48e', line: '#4a382b', accent: '#d9ad4f',
@@ -925,7 +956,7 @@ function applySeatColors() {
   for (let seat = 0; seat < 6; seat++) st.setProperty('--c' + seat, `var(--s${map[seat] ?? seat})`);
 }
 /** Two colors each: the same person is up again with their other color, so show that hand. */
-function switchSeat(p) { handOrders[ME] = handOrder; ME = p; handOrder = handOrders[p] || []; sel = null; refresh(); }
+function switchSeat(p) { ME = p; sel = null; refresh(); } // same person, same hand: the cards stay in the order they arranged
 const defaultColors = (n, dbl) => { const seats = E.SEATS_FOR[dbl ? n * 2 : n] || E.SEATS_FOR[6]; return Array.from({ length: n }, (_, i) => (dbl ? [seats[i], seats[i + n]] : [seats[i]])); };
 function cycleColor(colors, slot, k) { // next theme color nobody else at the table has
   const used = new Set(); colors.forEach((c, i) => c.forEach((v, j) => { if (i !== slot || j !== k) used.add(v); }));
@@ -1825,7 +1856,7 @@ function renderLobby() {
     list.appendChild(li);
   });
   if (!host) return;
-  $('lobbyInfo').textContent = [dbl ? 'Two colors each: everyone plays both of their colors, each with its own hand.'
+  $('lobbyInfo').textContent = [dbl ? 'Two colors each: everyone plays both of their colors from one deck and one hand of five.'
       : o.teams ? (sides ? 'Players with the same team letter are partners. Use the arrows to change who sits where.' : 'Teams need 4 or 6 players (two teams of three need 6), so this will be everyone for themselves.') : '',
     o.pace === 'async' ? 'At your own pace: nobody has to stay online, and the game waits for each player.' : o.timer ? `${o.timer} second turn timer.` : '',
     `Tap a color to change it. Seats nobody takes are played by ${o.botLevel && o.botLevel !== 'medium' ? o.botLevel + ' ' : ''}bots.`].filter(Boolean).join(' ');
@@ -2274,7 +2305,11 @@ const plugin = (name) => (nativeApp() && window.Capacitor.Plugins ? window.Capac
 function renderAccount() {
   const on = !!serverUrl(), u = account.user;
   for (const id of ['homeQuick', 'homeGames', 'homeAccount', 'palsBtn']) $(id).hidden = !on;
-  $('signedAs').hidden = !(on && u && u.signedIn.length); if (u) $('signedName').textContent = u.name;
+  const member = !!(u && u.signedIn.length);
+  $('signedAs').hidden = !(on && member); if (u) $('signedName').textContent = u.name;
+  // Guests see where to sign in: the top-left button says so, and so does a line under it.
+  $('guestLine').hidden = !(on && u && !member);
+  $('acctLabel').textContent = on && u && !member ? 'Sign in' : 'Account'; $('homeAccount').classList.toggle('primary', !!(on && u && !member)); $('homeAccount').title = member ? 'Account' : 'Sign in or create an account';
   if (!u) return;
   $('nameInp').value = u.name === 'Player' ? '' : u.name; // the account name is the one name used online
   if (premium !== !!u.premium) { premium = !!u.premium; try { localStorage.setItem('ft-premium', premium ? '1' : '0'); } catch (e) {} refreshBoards(); if (!ownsBoard(chosenTheme) && atHome) pickBoard('maple'); }
@@ -2287,7 +2322,7 @@ function renderAccount() {
   const guest = !u.signedIn.length;
   $('acctWho').textContent = guest ? 'You are playing as a guest. Sign in to keep your friends and results on every device.' : 'Signed in with ' + u.signedIn.map((x) => (x.provider === 'email' ? x.label : x.provider === 'google' ? 'Google' : 'Apple')).join(' and ') + '.';
   $('acctStats').textContent = `${u.played} ${u.played === 1 ? 'game' : 'games'} played online, ${u.won} won.`;
-  $('signOut').hidden = guest;
+  $('outBox').hidden = guest; $('signBox').hidden = !guest; // the sign-in fields come back only after signing out
   $('appleBtn').hidden = !(u.providers.apple && (APPLE_SERVICE_ID || plugin('SocialLogin')));
   $('googleNative').hidden = !(u.providers.google && plugin('SocialLogin'));
   $('googleBtn').hidden = !(u.providers.google && GOOGLE_CLIENT_ID && !nativeApp());
@@ -2362,7 +2397,7 @@ function playWithFriends() {
   const ids = [...picked]; if (!ids.length) return;
   const names = account.user.friends.filter((f) => picked.has(f.id)).map((f) => f.name);
   $('palsDlg').close(); picked.clear();
-  const o = { ...gameOpts(), teams: null, double: false, timer: 0, pace: 'live' };
+  const o = { ...gameOpts(), teams: null, double: false, timer: 0, pace: 'async' };
   serverRoom({ t: 'create', seats: Math.max(2, Math.min(6, ids.length + 1)), opts: o }, myName(), { invite: ids, names });
 }
 async function openAccount(first) {
@@ -2418,7 +2453,7 @@ function showMode() {
   const acct = !!serverUrl(), shown = (account.user && account.user.name) || $('nameInp').value.trim() || 'Player';
   $('nameRow').hidden = local || acct; $('nameNote').hidden = local || !acct;
   $('nameNote').textContent = `You will appear as ${shown}. Change your name under Account on the home screen.`;
-  $('paceRow').hidden = !(mode === 'host' && serverUrl()); $('timerRow').hidden = mode !== 'host' || (!$('paceRow').hidden && $('paceChk').checked);
+  $('timerRow').hidden = mode !== 'host';
   const t = $('teamSel'); t.options[1].disabled = !(n === 4 || n === 6); t.options[2].disabled = n !== 6; t.options[3].disabled = !(n === 2 || n === 3);
   if (t.selectedOptions[0] && t.selectedOptions[0].disabled) t.value = '';
   const dbl = t.value === 'double';
@@ -2428,12 +2463,12 @@ function showMode() {
   $('newTitle').textContent = mode === 'host' ? 'Create a room' : mode === 'join' ? 'Join a room' : people > 1 ? 'Pass and play' : 'Play against bots';
   $('botRow').hidden = !(anyBot || mode === 'host');
   { const on = ['hrJack', 'hrCorner', 'hrJoker'].filter((id) => $(id).checked).length; $('houseRow').querySelector('summary').textContent = 'House rules' + (on ? ` (${on} on)` : ''); }
-  const teamNote = !setup ? '' : dbl ? ' Two colors each: you play both of your colors, each with its own hand of five.'
+  const teamNote = !setup ? '' : dbl ? ' Two colors each: you play both of your colors from one deck and one hand of five.'
     : t.value === 'pairs' ? (local ? (n === 4 ? ' Partners: players 1 and 3 against 2 and 4.' : ' Partners: 1 and 4, 2 and 5, 3 and 6.') : mode === 'host' ? ' You set who partners whom in the room, before you start.' : ' Your partner sits opposite you.')
     : t.value === 'triples' ? (local ? ' Teams: players 1, 3 and 5 against 2, 4 and 6.' : mode === 'host' ? ' You set the teams in the room, before you start.' : '') : '';
-  $('startBtn').textContent = local ? 'Deal' : mode === 'host' ? 'Create room' : 'Join room';
+  $('startBtn').textContent = local ? 'Deal' : mode === 'host' ? 'Create room' : 'Join a room';
   $('modeHint').textContent = local ? (people > 1 ? 'People share this device. Hands stay hidden until each player takes it.' + (anyBot ? ' Bots play their own turns.' : '') : 'Pick the board first, then names and colors. Tap a color to change it.')
-    : mode === 'host' ? 'You get a room code and link to send. You choose when to start, and bots fill any empty seats.'
+    : mode === 'host' ? 'You get a room code and link to send. You choose when to start, and bots fill any empty seats.' + (serverUrl() ? (+$('timerSel').value ? ' With a timer, a bot plays for anyone who runs out of time or leaves.' : ' With the timer off, the game waits for each player, so nobody has to stay online.') : '')
     : 'Enter the room code your friend sent you.';
   $('modeHint').textContent += teamNote;
 }
@@ -2449,7 +2484,7 @@ function openNew(mode, code) {
   // Joining: put the cursor where the typing happens, without the page jumping.
   if (mode === 'modeJoin') { const el = $('nameInp').value || $('nameRow').hidden ? ($('codeInp').value ? null : $('codeInp')) : $('nameInp'); if (el) el.focus({ preventScroll: true }); }
 }
-$('paceChk').onchange = showMode;
+$('timerSel').onchange = showMode;
 $('codeInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') $('startBtn').click(); });
 $('nameInp').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const c = $('codeInp'); if (!$('codeRow').hidden && !c.value) c.focus({ preventScroll: true }); else $('nameInp').blur(); } });
 $('newBtn').onclick = () => menu();
@@ -2481,7 +2516,7 @@ $('friendsClose').onclick = () => $('friendsDlg').close();
 $('lbManage').onclick = () => { $('friendsDlg').close(); openPals(); };
 $('homeQuick').onclick = () => serverRoom({ t: 'quick' }, myName());
 $('homeGames').onclick = () => openGames();
-$('homeAccount').onclick = () => openAccount();
+$('homeAccount').onclick = () => openAccount(); $('guestLine').onclick = () => openAccount();
 $('gamesClose').onclick = () => $('gamesDlg').close();
 $('acctClose').onclick = () => $('acctDlg').close();
 $('acctSave').onclick = async () => { try { account.user = (await api('/me', 'POST', { name: $('acctName').value })).user; $('nameInp').value = account.user.name; acctMsg('Name saved.'); renderAccount(); } catch (e) { acctMsg(e.message); } };
@@ -2497,12 +2532,30 @@ $('emailSend').onclick = async () => {
 $('emailVerify').onclick = () => finishSignIn('/auth/email/verify', { email: $('emailInp').value, code: $('emailCode').value });
 $('appleBtn').onclick = () => (plugin('SocialLogin') ? nativeSignIn('apple') : webApple());
 $('googleNative').onclick = () => nativeSignIn('google');
-$('signOut').onclick = async () => { try { await api('/auth/signout', 'POST', {}); } catch (e) {} await freshGuest(); acctMsg('Signed out on every device. You are playing as a guest.'); };
-let deleteArmed = 0;
-$('acctDelete').onclick = async () => {
-  if (Date.now() - deleteArmed > 8000) { deleteArmed = Date.now(); acctMsg('This permanently deletes your account, friends and results. Tap Delete account again to confirm.'); return; }
-  deleteArmed = 0;
-  try { await api('/me', 'DELETE'); await freshGuest(); acctMsg('Your account was deleted.'); } catch (e) { acctMsg(e.message); }
+$('signOut').onclick = () => $('outDlg').showModal(); // ask first, so a slip of the finger does not sign anyone out
+$('outNo').onclick = () => $('outDlg').close();
+$('outGo').onclick = async () => {
+  $('outDlg').close();
+  try { await api('/auth/signout', 'POST', {}); } catch (e) {}
+  await freshGuest();
+  $('acctDlg').close(); // back to the main screen, now as a guest
+};
+// Deleting asks for the account's email to be typed, so it cannot happen by accident.
+let delWord = '';
+$('acctDelete').onclick = () => {
+  const u = account.user; if (!u) return;
+  const mail = (u.signedIn.find((x) => /@/.test(x.label || '')) || {}).label || '';
+  delWord = mail || 'DELETE';
+  $('delAsk').textContent = mail ? 'Type the email of this account to confirm:' : 'Type DELETE to confirm:';
+  $('delShow').textContent = mail ? 'Account email: ' + mail : 'This account has no email on it.';
+  $('delInp').value = ''; $('delInp').placeholder = mail ? 'email of this account' : 'DELETE'; $('delGo').disabled = true; $('delMsg').textContent = '';
+  $('delDlg').showModal(); $('delInp').focus({ preventScroll: true });
+};
+$('delInp').oninput = () => { $('delGo').disabled = $('delInp').value.trim().toLowerCase() !== delWord.toLowerCase(); };
+$('delNo').onclick = () => $('delDlg').close();
+$('delGo').onclick = async () => {
+  if ($('delInp').value.trim().toLowerCase() !== delWord.toLowerCase()) return;
+  try { await api('/me', 'DELETE'); await freshGuest(); $('delDlg').close(); $('acctDlg').close(); } catch (e) { $('delMsg').textContent = e.message; }
 };
 $('pushBtn').onclick = async () => {
   try {
@@ -2525,7 +2578,7 @@ $('winHome').onclick = () => { $('winDlg').close(); menu(); };
 $('passDlg').addEventListener('cancel', (e) => e.preventDefault());
 $('passOk').onclick = () => {
   $('passDlg').close();
-  handOrders[ME] = handOrder; ME = S.turn; MINE = S.double ? E.mates(S, ME) : [ME]; handOrder = handOrders[ME] || []; covered = false;
+  handOrders[person(ME)] = handOrder; ME = S.turn; MINE = S.double ? E.mates(S, ME) : [ME]; handOrder = handOrders[person(ME)] || []; covered = false; // one arrangement per person, whichever color is up
   homeSpin = -S.players[ME].seat * 60;
   flyTo({ spin: homeSpin, zoom: 1, px: 0, py: 0 });
   refresh();
@@ -2562,7 +2615,7 @@ $('newCancel').onclick = () => $('newDlg').close();
 $('startBtn').onclick = () => {
   const mode = document.querySelector('input[name=mode]:checked').value, name = myName(), n = +$('countSel').value;
   if (mode === 'join') { const code = $('codeInp').value.trim().toUpperCase(); if (!/^[A-Z0-9]{5,6}$/.test(code)) { $('modeHint').textContent = 'A room code is six letters or numbers.'; $('codeInp').focus(); return; } $('newDlg').close(); joinRoom(name, code); }
-  else if (mode === 'host') { $('newDlg').close(); const pace = serverUrl() && $('paceChk').checked ? 'async' : 'live'; hostRoom(name, Math.max(2, n), { ...gameOpts(), timer: pace === 'async' ? 0 : +$('timerSel').value, pace }); }
+  else if (mode === 'host') { $('newDlg').close(); const timer = +$('timerSel').value; hostRoom(name, Math.max(2, n), { ...gameOpts(), timer, pace: serverUrl() && !timer ? 'async' : 'live' }); } // with the timer off, an online game is played at your own pace
   else dealLocal();
 };
 $('rulesBtn').onclick = () => $('rulesDlg').showModal();

@@ -55,6 +55,9 @@ async def main():
                 pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); return pg
             A, B = await mk(), await mk()
             await A.goto(URL); await A.wait_for_function("__ft.account.user !== null", timeout=10000)
+            await A.wait_for_timeout(400); await A.screenshot(path=os.path.join(ROOT, 'build', 'shot-home-guest.png'))
+            print('guest sees:', await A.inner_text('#homeAccount'), '|', await A.inner_text('#guestLine'), '| fits', await A.evaluate("(() => { const m = document.querySelector('main'); return [document.documentElement.scrollHeight <= innerHeight, m.scrollHeight <= m.clientHeight + 1]; })()"))
+            await A.click('#guestLine'); await A.wait_for_selector('#acctDlg[open]', timeout=5000); await A.wait_for_timeout(400); await A.screenshot(path=os.path.join(ROOT, 'build', 'shot-signin2.png')); await A.click('#acctClose')
             print('guest account made:', await A.evaluate("[__ft.account.user.signedIn.length, __ft.account.user.friendCode.length]"), '| quick match button shown:', await A.locator('#homeQuick').is_visible())
             await A.evaluate("__ft.setSpeed('fast')")
             await A.click('#homeHost'); await setname(A, 'Devin'); await A.select_option('#boardSel', 'felt'); await A.select_option('#countSel', '3'); await A.click('#startBtn')
@@ -86,7 +89,7 @@ async def main():
             await A.screenshot(path=os.path.join(ROOT, 'build', 'shot-account.png'))
             box = await A.evaluate("(() => { const d = document.getElementById('acctDelete').getBoundingClientRect(), r = document.getElementById('acctDlg').getBoundingClientRect(); return [Math.round(r.right - d.right), getComputedStyle(document.getElementById('acctDelete')).backgroundColor, !!document.querySelector('#acctDelete svg')]; })()")
             await A.click('#acctClose'); await A.wait_for_timeout(300)
-            print('delete button [gap to right edge, color, icon]:', box, '| home shows:', await A.inner_text('#signedAs'), '| guest shows it:', await B.locator('#signedAs').is_visible())
+            print('signed in: button says', await A.inner_text('#homeAccount'), '| home shows:', await A.inner_text('#signedAs'), '| guest line hidden:', not await A.locator('#guestLine').is_visible())
             await A.screenshot(path=os.path.join(ROOT, 'build', 'shot-home-signed.png'))
             # friends screen: add a friend, then start a game with them without typing a code
             bcode = await B.evaluate("__ft.account.user.friendCode")
@@ -119,7 +122,7 @@ async def main():
             print('quick match started:', await C.evaluate("__ft.state.players.map(p => p.name + (p.bot ? '*' : ''))"))
             # at-your-own-pace room, then account deletion
             D = await mk(); await D.goto(URL); await D.wait_for_function("__ft.account.user !== null", timeout=10000)
-            await D.click('#homeHost'); await setname(D, 'Dee'); await D.check('#paceChk'); await D.click('#startBtn')
+            await D.click('#homeHost'); await setname(D, 'Dee'); await D.click('#startBtn')
             await D.wait_for_function("document.getElementById('roomCode').textContent.length === 6", timeout=10000)
             print('own-pace lobby:', await D.inner_text('#lobbyInfo')); await D.click('#lobbyStart'); await D.wait_for_function("__ft.net.started === true", timeout=8000)
             # My games: Rejoin, the closing-time note, and leaving a game for good
@@ -158,7 +161,12 @@ async def main():
             await A.evaluate("(%s)('/admin/promo/revoke', 'POST', {code: '%s'}, 'test-admin-key-0123456789')" % (adm, code))
             print('promo cancelled: premium now', await A.evaluate("fetch('/me', {headers: {authorization: 'Bearer ' + __ft.account.token}}).then(r => r.json()).then(j => j.user.premium)"))
             old = await A.evaluate("__ft.account.user.id")
-            await A.click('#acctDelete'); await A.click('#acctDelete'); await A.wait_for_function("__ft.account.user && __ft.account.user.id !== '%s'" % old, timeout=8000)
+            view = await A.evaluate("[document.getElementById('signBox').hidden, document.getElementById('outBox').hidden]")
+            await A.click('#acctDelete'); await A.wait_for_selector('#delDlg[open]', timeout=4000); ask = await A.inner_text('#delShow')
+            await A.fill('#delInp', 'wrong@example.com'); off = await A.locator('#delGo').is_disabled()
+            await A.screenshot(path=os.path.join(ROOT, 'build', 'shot-delete.png'))
+            await A.fill('#delInp', 'Devin@Example.com'); await A.click('#delGo'); await A.wait_for_function("__ft.account.user && __ft.account.user.id !== '%s'" % old, timeout=8000); await A.wait_for_timeout(300)
+            print('account screen when signed in [sign-in hidden, sign-out hidden]:', view, '| delete asks:', ask, '| wrong email keeps button off:', off, '| dialogs closed after:', await A.locator('dialog[open]').count() == 0)
             print('account deleted, new guest:', await A.evaluate("[__ft.account.user.signedIn.length, __ft.account.user.friends.length]"), '| B no longer lists them:', await B.evaluate("fetch('/me', {headers: {authorization: 'Bearer ' + __ft.account.token}}).then(r => r.json()).then(j => j.user.friends.length)"))
             # connection: a link left idle on the home screen must still work, and a drop in the waiting room heals itself
             H = await mk(); await H.goto(URL); await H.wait_for_function("__ft.account.user !== null", timeout=10000)
@@ -187,6 +195,13 @@ async def main():
             await W.fill('#emailInp', 'wendy@example.com'); await W.click('#emailSend'); await W.wait_for_selector('#codeBox:not([hidden])', timeout=5000)
             await W.click('#emailVerify'); await W.wait_for_function("__ft.account.user.signedIn.length === 1", timeout=5000); await W.wait_for_timeout(300)
             after = [await W.inner_text('#acctTitle'), await W.locator('#premiumBox').is_visible()]
+            await W.screenshot(path=os.path.join(ROOT, 'build', 'shot-account2.png'))
+            await W.click('#signOut'); await W.wait_for_selector('#outDlg[open]', timeout=4000); await W.click('#outNo'); still = await W.evaluate("__ft.account.user.signedIn.length")
+            await W.click('#signOut'); await W.click('#outGo'); await W.wait_for_function("__ft.account.user && __ft.account.user.signedIn.length === 0", timeout=8000); await W.wait_for_timeout(300)
+            print('sign out: cancel keeps you signed in:', still == 1, '| after confirming: guest, account screen closed:', await W.locator('#acctDlg[open]').count() == 0, '| signed-in line hidden:', not await W.locator('#signedAs').is_visible())
+            await W.evaluate("document.getElementById('homeAccount').click()"); await W.wait_for_selector('#acctDlg[open]', timeout=5000); await W.wait_for_timeout(400)
+            await W.fill('#emailInp', 'wendy@example.com'); await W.click('#emailSend'); await W.wait_for_selector('#codeBox:not([hidden])', timeout=5000); await W.click('#emailVerify'); await W.wait_for_function("__ft.account.user.signedIn.length === 1", timeout=5000)
+            await W.evaluate("document.getElementById('acctDlg').close()")
             await W.reload(); await W.wait_for_function("__ft.account.user !== null", timeout=8000); await W.wait_for_timeout(1200)
             print('welcome:', how, '| sign-in view', only, '| after signing in', after, '| shown again after reload:', await W.locator('#welcomeDlg[open]').count() == 1)
             G2 = await first(); await G2.wait_for_selector('#welcomeDlg[open]', timeout=8000); await G2.click('#welcomeGuest')

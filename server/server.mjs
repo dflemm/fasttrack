@@ -343,7 +343,7 @@ function cleanBoard(b) {
 }
 function cleanOpts(o) {
   o = o && typeof o === 'object' ? o : {}; const r = o.rules && typeof o.rules === 'object' ? o.rules : {};
-  return { board: cleanBoard(o.board), botLevel: o.botLevel === 'easy' || o.botLevel === 'hard' ? o.botLevel : 'medium', teams: o.teams === 'pairs' || o.teams === 'triples' ? o.teams : null, double: o.double === true, timer: [0, 30, 60, 90].includes(+o.timer) ? +o.timer : 0, pace: o.pace === 'async' ? 'async' : 'live',
+  return { board: cleanBoard(o.board), botLevel: o.botLevel === 'easy' || o.botLevel === 'hard' ? o.botLevel : 'medium', teams: o.teams === 'pairs' || o.teams === 'triples' ? o.teams : null, double: o.double === true, timer: [0, 30, 60, 90].includes(+o.timer) ? +o.timer : 0, pace: [30, 60, 90].includes(+o.timer) ? 'live' : 'async', // no turn timer means the game is played at your own pace
     rules: { jackSwapNeedsOwnPeg: r.jackSwapNeedsOwnPeg !== false, cornerIsFastTrack: r.cornerIsFastTrack !== false, jokerBackOne: r.jokerBackOne === true } };
 }
 // ---- the table before the game starts: who sits where, and which colors they picked ----

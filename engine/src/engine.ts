@@ -170,8 +170,11 @@ export function createGame(opts: NewGameOptions): GameState {
       pegs: [0, 1, 2, 3].map((s) => ({ zone: 'pen' as Zone, idx: s, fast: false })),
     });
   });
+  // Two colours each: a person has ONE deck and ONE hand of five, used for whichever of their colours is on turn.
+  // Both of their seats carry the same cards; shareCards() keeps the two copies identical after every change.
+  if (double) for (let i = n / 2; i < n; i++) state.players[i].deck = clone(state.players[i - n / 2].deck);
   // Cut for first turn: highest card starts, tied players cut again.
-  let contenders = state.players.map((_, i) => i);
+  let contenders = state.players.map((_, i) => i).filter((i) => !double || i < n / 2);
   while (contenders.length > 1) {
     const round = contenders.map((p) => {
       const d = state.players[p].deck;
@@ -182,8 +185,15 @@ export function createGame(opts: NewGameOptions): GameState {
     contenders = round.filter((c) => CUT_ORDER.indexOf(c.card.rank) === best).map((c) => c.p);
   }
   state.turn = contenders[0];
-  for (let p = 0; p < n; p++) drawTo(state, p, HAND_SIZE);
+  for (let p = 0; p < (double ? n / 2 : n); p++) { drawTo(state, p, HAND_SIZE); shareCards(state, p); }
   return state;
+}
+
+/** Two colours each: copy seat p's deck, hand and discard pile to the same person's other seat. */
+function shareCards(state: GameState, p: number) {
+  if (!state.double) return;
+  const n = state.players.length, a = state.players[p], b = state.players[(p + n / 2) % n];
+  b.deck = clone(a.deck); b.hand = clone(a.hand); b.discard = clone(a.discard);
 }
 
 function drawTo(state: GameState, p: number, size: number) {
@@ -529,13 +539,14 @@ export function applyMove(prev: GameState, cardId: number, moveKey: string): Gam
 
   // A side wins when every peg of every player on it is home.
   const side = mates(state, p);
-  if (side.every((o) => state.players[o].pegs.every((x) => x.zone === 'home'))) { state.winner = p; state.winners = side; return state; }
+  if (side.every((o) => state.players[o].pegs.every((x) => x.zone === 'home'))) { state.winner = p; state.winners = side; shareCards(state, p); return state; }
   if (PLAY_AGAIN.has(card.rank)) {
     if (pl.hand.length === 0) drawTo(state, p, HAND_SIZE);
   } else {
     drawTo(state, p, HAND_SIZE);
     state.turn = (p + 1) % state.players.length;
   }
+  shareCards(state, p);
   return state;
 }
 

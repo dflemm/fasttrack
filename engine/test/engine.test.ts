@@ -30,6 +30,34 @@ const E0 = FT.homeEntrance(0), X0 = FT.penExit(0);
   eq(s.players.map((p) => p.seat), [0, 2, 4], 'three players sit on alternate arms');
   ok(s.players.every((p) => p.hand.length === 5 && p.deck.length === 49), 'five cards each from a 54-card deck');
 }
+// --- the deck: a full 54 cards each, reshuffled from the discard pile when the draw pile runs out
+{
+  const d = FT.newDeck();
+  eq([d.length, d.filter((c) => c.rank === 'JK').length, new Set(d.map((c) => c.rank + (c.suit || c.id))).size], [54, 2, 54], 'a deck is 52 cards plus two jokers, no duplicates');
+  let g = FT.createGame({ players: [{ name: 'a', bot: true }, { name: 'b', bot: true }, { name: 'c', bot: true }], seed: 5 });
+  let bad = '', reshuffles = 0, played = 0;
+  for (let k = 0; k < 900 && g.winner === null && !bad; k++) {
+    const before = g.players.map((p) => p.deck.length), turn = g.turn;
+    const c = FT.chooseBotMove(g, 'easy'); g = FT.applyMove(g, c.cardId, c.move.key); played++;
+    g.players.forEach((p, i) => {
+      const all = [...p.hand, ...p.deck, ...p.discard].map((x) => x.id);
+      if (all.length !== 54 || new Set(all).size !== 54) bad = `player ${i}: ${all.length} cards, ${new Set(all).size} different`;
+      if (p.hand.length > 5) bad = `player ${i} holds ${p.hand.length} cards`;
+      if (i === turn && p.deck.length > before[i]) { reshuffles++; if (p.discard.length !== 0) bad = 'discard pile not emptied by a reshuffle'; }
+    });
+  }
+  eq(bad, '', `every player keeps exactly one full deck through ${played} cards`);
+  // Run a draw pile down on purpose: put all but one of its cards on the discard pile, then finish a turn.
+  let h = FT.createGame({ players: [{ name: 'a', bot: true }, { name: 'b', bot: true }], seed: 9 });
+  const t0 = h.turn, me = h.players[t0];
+  me.discard.push(...me.deck.splice(1)); // 1 card left to draw, 48 discarded
+  let guard = 0;
+  // The last card is drawn at the end of this turn; the reshuffle happens the next time this player needs a card.
+  while (h.players[t0].discard.length >= 48 && h.winner === null && guard++ < 80) { const c = FT.chooseBotMove(h, 'easy'); h = FT.applyMove(h, c.cardId, c.move.key); }
+  const after = h.players[t0], total = [...after.hand, ...after.deck, ...after.discard].map((x) => x.id);
+  ok(after.hand.length === 5 && after.deck.length > 40 && after.discard.length === 0, `when the draw pile runs out the discard pile is shuffled into a new one (hand ${after.hand.length}, draw ${after.deck.length}, discard ${after.discard.length})`);
+  eq([total.length, new Set(total).size], [54, 54], 'and the deck is still the same full 54 cards afterwards');
+}
 // --- leaving the pen
 {
   const s = setup(['A', '6', 'JK', 'K', '5']);
@@ -324,6 +352,21 @@ function teamSetup(ranks: FT.Rank[]) {
   eq([s.double, s.teams, s.colors], [true, [0, 1, 0, 1], [1, 3, 5, 0]], 'two colours each: a person\'s two colours are partners');
   const v = FT.viewFor(s, 0);
   ok(v.players[0].hand && v.players[2].hand && !v.players[1].hand && !v.players[3].hand, 'you see both of your own hands and nobody else\'s');
+  const ids = (st: FT.GameState, i: number) => [st.players[i].hand, st.players[i].deck, st.players[i].discard].map((x) => x.map((c) => c.id).join(','));
+  eq(ids(s, 0), ids(s, 2), 'two colours each: a person\'s two colours share one deck and one hand');
+  ok(s.players[0].hand.length === 5 && s.players[0].deck.length === 49, 'that one deck is a full 54 cards: five in hand, 49 to draw');
+  { // play a long stretch: the shared cards must stay identical, complete and free of duplicates
+    let g = s, bad = '';
+    for (let k = 0; k < 400 && g.winner === null && !bad; k++) {
+      const c = FT.chooseBotMove(g, 'easy'); g = FT.applyMove(g, c.cardId, c.move.key);
+      for (const i of [0, 1]) {
+        if (JSON.stringify(ids(g, i)) !== JSON.stringify(ids(g, i + 2))) bad = 'copies differ';
+        const all = [...g.players[i].hand, ...g.players[i].deck, ...g.players[i].discard].map((c) => c.id);
+        if (all.length !== 54 || new Set(all).size !== 54) bad = `person ${i} holds ${all.length} cards, ${new Set(all).size} different`;
+      }
+    }
+    eq(bad, '', 'two colours each: one complete deck per person through a long game');
+  }
   eq(FT.createGame({ players: [{ name: 'a' }, { name: 'b' }], colors: [2, 2] }).colors, undefined, 'bad colour lists are ignored');
 }
 // --- winning

@@ -18,7 +18,7 @@ async def main():
                 pg = await ctx.new_page(); pg.on('pageerror', lambda e: errs.append(str(e))); await pg.goto(URL); await pg.wait_for_function("__ft.account.user !== null", timeout=10000); await pg.evaluate("__ft.setSpeed('fast')"); return pg
             A, B = await mk(), await mk()
             await setname(A, 'Devin'); await setname(B, 'Sam')
-            await A.click('#homeHost'); await A.select_option('#countSel', '2'); await A.click('#startBtn')
+            await A.click('#homeHost'); await A.select_option('#countSel', '2'); await A.select_option('#timerSel', '90'); await A.click('#startBtn')
             await A.wait_for_function("document.getElementById('roomCode').textContent.length === 6", timeout=10000); code = await A.inner_text('#roomCode')
             await B.evaluate("document.getElementById('homeJoin').click()"); await B.fill('#codeInp', code); await B.click('#startBtn')
             await A.wait_for_function("__ft.net.lobby && __ft.net.lobby.players.filter(Boolean).length === 2", timeout=10000)
