@@ -29,11 +29,17 @@ mkdirSync(join(root, 'dist'), { recursive: true });
 writeFileSync(join(root, 'dist/index.html'), html);
 // The published copy (GitHub Pages, and the page the game server itself serves) is pointed at your game server.
 // The address comes from site.json in the repository root; dist/index.html stays serverless for the preview.
-let serverUrl = '';
-try { serverUrl = String(JSON.parse(readFileSync(join(root, 'site.json'), 'utf8')).serverUrl || ''); } catch (e) {}
+let serverUrl = '', store = {};
+try { const site = JSON.parse(readFileSync(join(root, 'site.json'), 'utf8')); serverUrl = String(site.serverUrl || ''); store = site.store && typeof site.store === 'object' ? site.store : {}; } catch (e) {}
+// Store and ad settings for the phone apps. Only the public keys and ad unit ids go into the page; nothing here is secret.
+const storeConfig = {};
+for (const k of ['revenuecatAndroidKey', 'revenuecatIosKey', 'admobAndroidInterstitial', 'admobIosInterstitial']) if (typeof store[k] === 'string' && /^[\w~\/-]{0,120}$/.test(store[k]) && store[k]) storeConfig[k] = store[k];
+storeConfig.testAds = store.testAds !== false;
 if (serverUrl && !/^(same|https:\/\/[a-z0-9.-]+(:\d+)?)$/i.test(serverUrl)) throw new Error('site.json: serverUrl must look like https://your-app.fly.dev');
 const marker = "const SERVER_URL = '';";
 if (!html.includes(marker)) throw new Error('SERVER_URL line not found in template');
-writeFileSync(join(root, 'index.html'), html.replace(marker, () => `const SERVER_URL = ${JSON.stringify(serverUrl)};`));
+const storeMarker = 'const STORE_CONFIG = {};';
+if (!html.includes(storeMarker)) throw new Error('STORE_CONFIG line not found in template');
+writeFileSync(join(root, 'index.html'), html.replace(marker, () => `const SERVER_URL = ${JSON.stringify(serverUrl)};`).replace(storeMarker, () => `const STORE_CONFIG = ${JSON.stringify(storeConfig)};`));
 if (serverUrl) console.log('index.html uses the game server at', serverUrl);
 console.log('dist/index.html', (html.length / 1024).toFixed(1) + ' KB');

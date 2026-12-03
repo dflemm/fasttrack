@@ -208,7 +208,10 @@ dialog { max-height: calc(var(--vvh, 100dvh) - 16px); }
 #homeBtns #homePass, #homeBtns #homeHost, #homeBtns #homeBots { flex-direction: column; gap: 4px; min-height: 62px; line-height: 1.15; }
 #homeBtns #homeJoin, #homeBtns #homeGames, #homeBtns #homeQuick { min-height: 42px; gap: 4px; font-size: .8rem; padding: 4px 3px; white-space: nowrap; }
 #homeBtns #homeJoin svg, #homeBtns #homeGames svg, #homeBtns #homeQuick svg { width: 17px; height: 17px; }
-#homeAccount { display: flex; align-items: center; gap: 6px; padding: 0 10px; order: -3; }
+#homeAccount { display: flex; align-items: center; gap: 6px; padding: 0 10px; order: -3; white-space: nowrap; flex: none; }
+@media (max-width: 520px) { body.home header { gap: 5px; } body.home header .iconbtn { width: 36px; flex: none; } #homeAccount { padding: 0 8px; gap: 5px; } } /* up to seven buttons share a phone-width row */
+@media (max-width: 380px) { body.home header { gap: 4px; padding-left: 8px; padding-right: 8px; } body.home header .iconbtn { width: 32px; } }
+@media (max-width: 340px) { body.home header { gap: 3px; padding-left: 6px; padding-right: 6px; } body.home header .iconbtn { width: 29px; } #homeAccount { padding: 0 6px; font-size: .86rem; } }
 #palsBtn { order: -2; }
 body:not(.home) #palsBtn { display: none; }
 #signedAs { margin: 0; align-self: flex-start; font-size: .8rem; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -218,7 +221,13 @@ body:not(.home) #palsBtn { display: none; }
 #guestLine:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
 #homeAccount svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 body.home #friendsBtn { order: -1; }
-body:not(.home) #homeAccount, body:not(.home) #homeTut { display: none; }
+body:not(.home) #homeAccount, body:not(.home) #homeTut, body:not(.home) #storeBtn { display: none; }
+#storeList { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+#storeList li { background: var(--page); border: 1px solid var(--line); border-radius: 10px; padding: 9px 11px; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+#storeList b { font-size: 1rem; }
+#storeList .hint { grid-column: 1; margin: 0; }
+#storeList .btn, #storeList .have { grid-column: 2; grid-row: 1 / span 2; }
+#storeList .have { color: var(--accent); font-weight: 700; white-space: nowrap; }
 #homeBtns .btn { min-height: 48px; font-weight: 700; display: flex; align-items: center; justify-content: center; gap: 7px; text-align: center; padding: 6px 6px; font-size: .88rem; }
 #homeBtns svg { width: 21px; height: 21px; flex: none; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 #homeBtns .btn.wide { grid-column: 1 / -1; }
@@ -322,6 +331,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
 .row { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 14px; }
 .row.center { justify-content: center; }
 .btn.big { min-width: 9.5em; }
+.linkbtn { border: 0; background: none; padding: 0; font: inherit; color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .dhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
 .dhead h2 { margin: 0; min-width: 0; }
 .dhead .iconbtn { flex: none; }
@@ -364,6 +374,9 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
   </button>
   <button class="btn iconbtn" id="homeTut" type="button" aria-label="Tutorial" title="Tutorial">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9L12 4.5 21.5 9 12 13.5z"></path><path d="M6.5 11.2V16c1.6 1.5 3.4 2.2 5.5 2.2s3.9-.7 5.5-2.2v-4.8"></path><path d="M21.5 9v5.5"></path></svg>
+  </button>
+  <button class="btn iconbtn" id="storeBtn" type="button" aria-label="Store" title="Store" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l-1.2 12H6.2z"></path><path d="M9 8V6.5a3 3 0 0 1 6 0V8"></path></svg>
   </button>
   <button class="btn iconbtn" id="rulesBtn" type="button" aria-label="Rules" title="Rules">
     <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.5 9.5a2.5 2.5 0 1 1 3.6 2.2c-.8.4-1.1 1-1.1 1.8"></path><path d="M12 17v.01"></path></svg>
@@ -459,6 +472,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <label class="pick" id="boardRow" for="boardSel"><span><span class="stepno">1.</span> Board</span>
       <span class="inline"><button class="btn" id="boardEdit" type="button" hidden>Edit colors</button><select id="boardSel"></select></span>
     </label>
+    <p class="hint" id="boardHint" hidden style="margin:0">Boards marked ★ are in the <button type="button" id="boardStore" class="linkbtn">Store</button>.</p>
     <label class="pick" id="countRow" for="countSel">Players
       <select id="countSel"><option>2</option><option>3</option><option selected>4</option><option>5</option><option>6</option></select>
     </label>
@@ -540,7 +554,7 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <label class="pick" for="symChk">Symbols on pegs <input type="checkbox" id="symChk"></label>
     <p class="hint">Symbols give each color its own shape, which helps when colors are hard to tell apart.</p>
   </div>
-  <p class="hint" id="buildNote" style="margin:0">Version 2026-11-30 03:04 UTC</p>
+  <p class="hint" id="buildNote" style="margin:0">Version 2026-12-03 00:31 UTC</p>
   <div class="row"><button class="btn primary" id="optClose" type="button">Done</button></div>
 </dialog>
 
@@ -580,6 +594,16 @@ dialog td:first-child { font-weight: 700; white-space: nowrap; }
     <p id="acctMsg" role="status"></p>
   </div>
   <div class="row center"><button class="btn primary big" id="acctClose" type="button">Done</button><button class="btn" id="pushBtn" type="button" hidden>Turn on notifications</button></div>
+</dialog>
+
+<dialog id="storeDlg">
+  <div class="dhead"><h2 tabindex="-1" autofocus style="outline:none">Store</h2><button class="btn iconbtn" id="storeClose" type="button" aria-label="Close" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button></div>
+  <div class="opts">
+    <ul id="storeList"></ul>
+    <p class="hint" id="storeNote" style="margin:0"></p>
+    <p id="storeMsg" role="status" style="margin:0"></p>
+  </div>
+  <div class="row center"><button class="btn" id="storeRestore" type="button">Restore purchases</button><button class="btn" id="adChoices" type="button" hidden>Ad privacy choices</button></div>
 </dialog>
 
 <dialog id="outDlg">
@@ -734,6 +758,8 @@ a=extmap-allow-mixed`)!==-1){let s=i.sdp.split(`
 const GAME_NAME = 'Fast Track'; // change here if the published name changes
 // ---- Online settings (see SETUP.md). With SERVER_URL empty, rooms connect browser to browser and there are no accounts. ----
 const SERVER_URL = "https://fasttrack.fly.dev";        // your game server, e.g. 'https://fasttrack.example.com'. Use 'same' when the server also serves this page.
+// Store and ads, used only inside the Android and iPhone apps. Filled in from site.json by the build; see SETUP.md section 9.
+const STORE_CONFIG = {"testAds":true};
 const GOOGLE_CLIENT_ID = '';  // Google "Web application" OAuth client ID
 const APPLE_SERVICE_ID = '';  // Apple Services ID (Sign in with Apple on the web and on Android)
 const serverUrl = () => { const v = window.FT_SERVER || SERVER_URL; return v === 'same' ? location.origin : v.replace(/\/$/, ''); };
@@ -785,12 +811,28 @@ function resolveTheme(id) {
 let chosenTheme = 'maple'; // the player's own pick; the home screen cycles through the others without changing it
 const UI_COLORS = ['page', 'panel', 'ink', 'muted', 'line', 'accent'];
 // ---- which boards a player may use. Two are free; the rest, and the custom board, are paid extras once a store exists. ----
-const STORE_OPEN = false; // while false every board is unlocked. Set true when purchases are wired up; purchases then add ids to "owned".
+// The store is "open" once the game server has purchases switched on. Until then every board is unlocked.
+// Two things can be bought once: 'premium_boards' (every board marked with a star, and Custom colors) and 'remove_ads'.
+let storeOpen = false; try { storeOpen = localStorage.getItem('ft-store') === '1'; } catch (e) {}
 let owned = []; try { const o = JSON.parse(localStorage.getItem('ft-owned')); if (Array.isArray(o)) owned = o.map(String); } catch (e) {}
 let premium = false; try { premium = localStorage.getItem('ft-premium') === '1'; } catch (e) {} // set by a promo code (later also by a purchase); remembered for offline starts
 const isFreeBoard = (id) => { const t = THEMES.find((x) => x.id === id); return !!(t && t.free); };
-const ownsBoard = (id) => !STORE_OPEN || premium || isFreeBoard(id) || owned.includes(id);
-const adFree = () => premium || owned.includes('remove_ads'); // ask this before showing any ad
+const ownsBoard = (id) => !storeOpen || premium || isFreeBoard(id) || owned.includes('premium_boards');
+/** Take what the server (and, in the apps, the store itself) says this player owns, and lock or unlock boards to match. */
+let storeOwned = []; // what the app store reports on this device; added to what the server knows
+function applyOwnership(u) {
+  const was = JSON.stringify([storeOpen, premium, owned]);
+  if (u) {
+    storeOpen = !!u.store; premium = !!u.premium;
+    owned = [...new Set([...(Array.isArray(u.owned) ? u.owned : []), ...storeOwned])];
+  } else owned = [...new Set([...owned, ...storeOwned])];
+  try { localStorage.setItem('ft-store', storeOpen ? '1' : '0'); localStorage.setItem('ft-premium', premium ? '1' : '0'); localStorage.setItem('ft-owned', JSON.stringify(owned)); } catch (e) {}
+  $('storeBtn').hidden = !storeOpen;
+  if (JSON.stringify([storeOpen, premium, owned]) === was) return;
+  refreshBoards();
+  if (!ownsBoard(chosenTheme) && atHome) pickBoard('maple'); // a board that is no longer theirs falls back to the free one
+  if ($('storeDlg').open) renderStore();
+}
 function refreshBoards() { for (const id of ['themeSel', 'boardSel']) for (const o of $(id).options) o.disabled = !ownsBoard(o.value); }
 const boardLabel = (t) => t.name + (t.free ? '' : ' \u2605');
 /** The host's board travels with a room so everyone sees the same board and colors. */
@@ -1540,6 +1582,7 @@ function advance() {
     $('againBtn').hidden = net.mode === 'guest';
     if (statsGame !== gameId && !passPlay) { statsGame = gameId; stats.played++; if (mine) stats.won++; saveStats(); }
     if (party) sfx.win(); else sfx.lose();
+    ads.due = adGame();
     renderPrompt();
     if (!$('winDlg').open) $('winDlg').showModal();
     if (party) confetti(); else { confettiRun++; try { $('confetti').hidePopover(); } catch (e) {} }
@@ -1622,6 +1665,7 @@ function beginGame(state, me, o) {
   demo = !!o.demo; passPlay = !!o.pass; covered = passPlay; handOrders = {}; clock = null;
   if (!demo) { leaveHome(); parked = null; }
   S = state; ME = me; MINE = !demo && S.double ? E.mates(S, me) : [me];
+  if (!demo && !o.tut) setTimeout(() => { if (adGame()) adPrepare(); }, 4000); // fetch the after-game ad early, off the critical path
   applySeatColors();
   sel = null; busy = false; showing = false; lastCard = {}; logLines = []; turnPlays = null; turns = []; handOrder = []; dragging = null; gameId++;
   if (!demo) {
@@ -2235,7 +2279,7 @@ applyTheme(saved && (saved === 'custom' || THEMES.some((t) => t.id === saved)) &
 applyView(); setViewSel();
 /** Pick the board you play on. Only possible between games. */
 function pickBoard(id) {
-  if (!atHome || !ownsBoard(id)) { $('themeSel').value = $('boardSel').value = chosenTheme; return; }
+  if (!atHome || !ownsBoard(id)) { $('themeSel').value = $('boardSel').value = ownsBoard(chosenTheme) ? chosenTheme : 'maple'; if (!ownsBoard(chosenTheme)) applyTheme('maple'); return; }
   if (id === 'custom' && chosenTheme !== 'custom') custom.base = chosenTheme;
   applyTheme(id);
   $('themeSel').value = $('boardSel').value = chosenTheme; $('boardEdit').hidden = chosenTheme !== 'custom';
@@ -2269,11 +2313,12 @@ function setSession(r) {
   try { localStorage.setItem('ft-token', r.token); } catch (e) {}
   if (srv.open) srvSend({ t: 'hello', token: account.token, name: account.user.name });
   renderAccount();
+  storeStart(); // purchases belong to the account, so re-check whenever it changes
 }
 async function ensureAccount() {
   if (!serverUrl()) return null;
   if (account.user) return account.user;
-  if (account.token) { try { account.user = (await api('/me')).user; renderAccount(); return account.user; } catch (e) { account.token = null; } }
+  if (account.token) { try { account.user = (await api('/me')).user; renderAccount(); storeStart(); return account.user; } catch (e) { account.token = null; } }
   setSession(await api('/auth/guest', 'POST', { deviceId: clientId, name: $('nameInp').value.trim() }));
   return account.user;
 }
@@ -2361,7 +2406,7 @@ function renderAccount() {
   $('acctLabel').textContent = on && u && !member ? 'Sign in' : 'Account'; $('homeAccount').classList.toggle('primary', !!(on && u && !member)); $('homeAccount').title = member ? 'Account' : 'Sign in or create an account';
   if (!u) return;
   $('nameInp').value = u.name === 'Player' ? '' : u.name; // the account name is the one name used online
-  if (premium !== !!u.premium) { premium = !!u.premium; try { localStorage.setItem('ft-premium', premium ? '1' : '0'); } catch (e) {} refreshBoards(); if (!ownsBoard(chosenTheme) && atHome) pickBoard('maple'); }
+  applyOwnership(u);
   if ($('palsDlg').open) renderFriends();
   if (!$('acctDlg').open) return;
   if ($('acctDlg').classList.contains('first') && u.signedIn.length) { $('acctDlg').classList.remove('first'); acctMsg('You are signed in. Your friends and results now follow you to any device.'); } // signed in from the welcome card: show the full account
@@ -2471,6 +2516,141 @@ async function maybeWelcome() {
 $('welcomeDlg').addEventListener('close', () => { try { localStorage.setItem('ft-welcomed', '1'); } catch (e) {} });
 $('welcomeGuest').onclick = () => $('welcomeDlg').close();
 $('welcomeSign').onclick = () => { $('welcomeDlg').close(); openAccount(true); };
+// ---------- store and ads (Android and iPhone apps only; the web page shows what you own but cannot sell) ----------
+const ITEMS = [
+  { id: 'premium_boards', name: 'Premium boards', does: 'Every board marked ★, plus Custom colors.', price: '$3.99' },
+  { id: 'remove_ads', name: 'Remove ads', does: 'No ad after a game, ever.', price: '$2.99' },
+];
+const platform = () => (nativeApp() && window.Capacitor.getPlatform ? window.Capacitor.getPlatform() : 'web'); // 'android', 'ios' or 'web'
+const storeCfg = () => window.FT_STORE || STORE_CONFIG; // FT_STORE lets tests supply settings
+const testAds = () => storeCfg().testAds !== false;
+const storeKey = () => (platform() === 'ios' ? storeCfg().revenuecatIosKey : platform() === 'android' ? storeCfg().revenuecatAndroidKey : '') || '';
+// Google's public sample ad units: they only ever show test ads, so the app can be tried before you have your own.
+const TEST_AD = { android: 'ca-app-pub-3940256099942544/1033173712', ios: 'ca-app-pub-3940256099942544/4411468910' };
+const adUnit = () => (platform() === 'ios' ? storeCfg().admobIosInterstitial : platform() === 'android' ? storeCfg().admobAndroidInterstitial : '') || (testAds() ? TEST_AD[platform()] || '' : '');
+const storeMsg = (t) => { $('storeMsg').textContent = t || ''; };
+const haveItem = (id) => premium || owned.includes(id);
+let rcUser = null, rcSetup = null, storeProducts = {};
+/** The app store's purchases plugin, set up for the current account. Null on the web or before keys are filled in. */
+async function purchases() {
+  const P = plugin('Purchases'), key = storeKey(), u = account.user;
+  if (!P || !key || !u) return null;
+  if (!rcSetup) rcSetup = P.configure({ apiKey: key, appUserID: u.id }).then(() => { rcUser = u.id; });
+  try { await rcSetup; } catch (e) { rcSetup = null; return null; }
+  if (rcUser !== u.id) { await P.logIn({ appUserID: u.id }); rcUser = u.id; } // a different account signed in on this device
+  return P;
+}
+/** Read what the store says this device's account has bought. */
+function readCustomer(info) {
+  const active = info && info.entitlements && info.entitlements.active ? Object.keys(info.entitlements.active) : [];
+  const bought = info && Array.isArray(info.allPurchasedProductIdentifiers) ? info.allPurchasedProductIdentifiers : [];
+  storeOwned = ITEMS.map((i) => i.id).filter((id) => active.includes(id) || bought.includes(id));
+  applyOwnership(account.user);
+}
+/** Ask the game server to check with the store and record what this account owns, so it follows them to other devices. */
+async function syncStore() {
+  if (!serverUrl() || !account.token) return;
+  try { account.user = (await api('/store/sync', 'POST', {})).user; renderAccount(); } catch (e) {}
+}
+/** Called whenever the signed-in account changes, and once at start. */
+let storeFor = null;
+async function storeStart() {
+  if (!account.user || storeFor === account.user.id) return; storeFor = account.user.id;
+  try { const P = await purchases(); if (!P) return; readCustomer((await P.getCustomerInfo()).customerInfo); if (storeOwned.some((id) => !(account.user.owned || []).includes(id))) await syncStore(); } catch (e) {}
+  adsStart();
+}
+function renderStore() {
+  const list = $('storeList'), native = !!(plugin('Purchases') && storeKey()); list.textContent = '';
+  for (const it of ITEMS) {
+    const li = document.createElement('li'), b = document.createElement('b'), d = document.createElement('p');
+    b.textContent = it.name; d.className = 'hint'; d.textContent = it.does; li.append(b, d);
+    if (haveItem(it.id)) { const h = document.createElement('span'); h.className = 'have'; h.textContent = '✓ Yours'; li.appendChild(h); }
+    else if (native) { const p = storeProducts[it.id]; li.appendChild(button(p ? p.priceString : it.price, () => buy(it.id), true)); }
+    list.appendChild(li);
+  }
+  $('storeRestore').hidden = !native;
+  $('storeNote').textContent = premium ? 'A promo code has unlocked everything for this account.'
+    : native ? 'Each is a one-time purchase. It stays with your account, so sign in to use it on your other devices.'
+    : 'Purchases are made in the Android or iPhone app. Sign in here with the same account and they unlock on this device too.';
+}
+async function openStore() {
+  storeMsg(''); renderStore(); $('storeDlg').showModal();
+  try {
+    await ensureAccount(); account.user = (await api('/me')).user; renderAccount();
+    const P = await purchases(); if (!P) return renderStore();
+    // One-time products. The type is needed on Android and ignored on iPhone.
+    const r = await P.getProducts({ productIdentifiers: ITEMS.map((i) => i.id), type: 'NON_SUBSCRIPTION' });
+    storeProducts = {}; for (const p of (r && r.products) || []) storeProducts[p.identifier] = p;
+    readCustomer((await P.getCustomerInfo()).customerInfo);
+    if (!Object.keys(storeProducts).length) storeMsg('The store has no products to show yet. Try again later.');
+  } catch (e) { storeMsg('Could not reach the store. Check your connection.'); }
+  renderStore();
+}
+async function buy(id) {
+  storeMsg('');
+  try {
+    const P = await purchases(), product = storeProducts[id];
+    if (!P || !product) return storeMsg('That is not available right now. Try again in a moment.');
+    const r = await P.purchaseStoreProduct({ product });
+    readCustomer(r.customerInfo); await syncStore();
+    storeMsg(haveItem(id) ? 'Thank you. It is yours.' : 'The purchase went through. It can take a moment to show; tap Restore purchases if it does not.');
+  } catch (e) {
+    if (e && (e.userCancelled || e.code === '1' || e.code === 1)) return; // they closed the payment sheet: nothing to say
+    storeMsg('The purchase did not go through. You have not been charged.');
+  }
+  renderStore();
+}
+async function restore() {
+  storeMsg('');
+  try {
+    const P = await purchases(); if (!P) return;
+    readCustomer((await P.restorePurchases()).customerInfo); await syncStore();
+    storeMsg(ITEMS.some((i) => owned.includes(i.id)) ? 'Your purchases are restored.' : 'No earlier purchases were found for this store account.');
+  } catch (e) { storeMsg('Could not restore purchases. Check your connection and try again.'); }
+  renderStore();
+}
+// ---- ads: one full-screen ad after a finished game against bots or strangers, never for buyers or promo-code holders ----
+const ads = { started: false, ok: false, ready: false, loading: false, due: false, privacy: false };
+const adFree = () => premium || owned.includes('remove_ads');
+const adsWanted = () => !!(plugin('AdMob') && adUnit() && !adFree());
+async function adsStart() {
+  const A = plugin('AdMob');
+  if (!A || !adUnit() || adFree() || ads.started) return;
+  ads.started = true;
+  try {
+    await A.initialize({ initializeForTesting: testAds() });
+    // Consent first (required for players in Europe and some US states), then the iPhone tracking question.
+    let c = await A.requestConsentInfo();
+    if (c && !c.canRequestAds && c.isConsentFormAvailable) c = await A.showConsentForm();
+    ads.ok = !c || c.canRequestAds !== false;
+    ads.privacy = !!(c && c.privacyOptionsRequirementStatus === 'REQUIRED'); $('adChoices').hidden = !ads.privacy;
+    if (platform() === 'ios') { const t = await A.trackingAuthorizationStatus(); if (t && t.status === 'notDetermined') await A.requestTrackingAuthorization(); }
+    A.addListener('interstitialAdDismissed', () => { ads.ready = false; });
+    A.addListener('interstitialAdFailedToShow', () => { ads.ready = false; });
+  } catch (e) { ads.ok = false; }
+}
+/** Load an ad in the background so it is ready when the game ends. */
+async function adPrepare() {
+  if (!adsWanted()) return;
+  if (!ads.started) await adsStart();
+  if (!ads.ok || ads.ready || ads.loading) return;
+  ads.loading = true;
+  try { await plugin('AdMob').prepareInterstitial({ adId: adUnit(), isTesting: testAds() }); ads.ready = true; } catch (e) { ads.ready = false; }
+  ads.loading = false;
+}
+/** Is this the kind of game an ad may follow? Bots on this device, or a quick match with strangers. Never friends' rooms, pass and play, the tutorial or the demo. */
+const adGame = () => !demo && !tut && ((net.mode === 'local' && !passPlay) || !!net.quick);
+async function adShow() {
+  if (!ads.due) return; ads.due = false;
+  if (!adsWanted() || !ads.ready) return;
+  ads.ready = false;
+  try { await plugin('AdMob').showInterstitial(); } catch (e) {}
+}
+$('storeBtn').onclick = () => openStore(); $('storeClose').onclick = () => $('storeDlg').close(); $('storeRestore').onclick = () => restore();
+$('boardStore').onclick = () => openStore();
+$('adChoices').onclick = async () => { try { await plugin('AdMob').showPrivacyOptionsForm(); } catch (e) {} };
+$('winDlg').addEventListener('close', () => adShow()); // the natural pause: after the result, before the next game
+
 async function openGames() {
   const list = $('gamesList'); list.textContent = ''; $('gamesDlg').showModal();
   let games = [];
@@ -2507,7 +2687,7 @@ function showMode() {
   const t = $('teamSel'); t.options[1].disabled = !(n === 4 || n === 6); t.options[2].disabled = n !== 6; t.options[3].disabled = !(n === 2 || n === 3);
   if (t.selectedOptions[0] && t.selectedOptions[0].disabled) t.value = '';
   const dbl = t.value === 'double';
-  $('boardSel').value = chosenTheme; $('boardEdit').hidden = chosenTheme !== 'custom';
+  $('boardSel').value = chosenTheme; $('boardEdit').hidden = chosenTheme !== 'custom'; $('boardHint').hidden = !setup || !storeOpen || premium || owned.includes('premium_boards');
   if (local) { syncSeats(n, dbl, mode); renderSeats(); }
   const people = local ? seatRows.filter((r) => !r.bot).length : 0, anyBot = local && seatRows.some((r) => r.bot);
   $('newTitle').textContent = mode === 'host' ? 'Create a room' : mode === 'join' ? 'Join a room' : people > 1 ? 'Pass and play' : 'Play against bots';
@@ -2679,7 +2859,7 @@ $('againBtn').onclick = () => {
   const cols = S.colors ? Array.from({ length: P }, (_, i) => (dbl ? [S.colors[i], S.colors[i + P]] : [S.colors[i]])) : undefined;
   startLocal(S.players.slice(0, P).map((x) => ({ name: x.name, bot: !!x.bot })), o, cols || defaultColors(P, dbl));
 };
-window.__ft = { homeOnly: (what) => { if (what === 'still') demoHold = true; if (what === 'nocycle') clearInterval(cycleTimer); }, dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
+window.__ft = { get store() { return { open: storeOpen, owned: [...owned], premium, ads: { ...ads }, wanted: adsWanted() }; }, homeOnly: (what) => { if (what === 'still') demoHold = true; if (what === 'nocycle') clearInterval(cycleTimer); }, dropServer: () => { try { srv.ws.close(); } catch (e) {} }, get srvOpen() { return srv.open; }, get premium() { return premium; }, get tut() { return tut && { i: tut.i, stage: tut.stage, steps: TUT.length }; }, get board() { return theme.id; }, get chosen() { return chosenTheme; }, get state() { return S; }, get me() { return ME; }, get net() { return net; }, get atHome() { return atHome; }, get mine() { return MINE; }, get account() { return account; }, showWin: (p) => { S.winner = p; S.winners = E.mates(S, p); advance(); }, // for trying the end screens
   get theme() { return theme.id; }, applyTheme, flyTo, newGame, goHome, setSpeed: (v) => { speed = v; } };
 goHome();
 { const m = /^#join-([A-Za-z0-9]{5,6})$/.exec(location.hash); if (m) openNew('modeJoin', m[1].toUpperCase()); } // opened from an invite link

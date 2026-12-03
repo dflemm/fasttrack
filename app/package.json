@@ -5,18 +5,21 @@
   "description": "iOS and Android shell for Fast Track",
   "scripts": {
     "web": "mkdir -p www && cp ../index.html www/index.html",
-    "sync": "npm run web && cap sync",
+    "sync": "npm run web && cap sync && npm run native-config",
     "ios": "npm run sync && cap open ios",
-    "android": "npm run sync && cap open android"
+    "android": "npm run sync && cap open android",
+    "native-config": "node scripts/native-config.mjs"
   },
   "dependencies": {
-    "@capacitor/core": "^8.0.0",
-    "@capacitor/ios": "^8.0.0",
-    "@capacitor/android": "^8.0.0",
+    "@capacitor/core": "^8.5.0",
+    "@capacitor/ios": "^8.5.0",
+    "@capacitor/android": "^8.5.0",
     "@capacitor/push-notifications": "^8.0.0",
-    "@capgo/capacitor-social-login": "^8.0.0"
+    "@capgo/capacitor-social-login": "^8.0.0",
+    "@revenuecat/purchases-capacitor": "^15.0.0",
+    "@capacitor-community/admob": "^8.5.1"
   },
   "devDependencies": {
-    "@capacitor/cli": "^8.0.0"
+    "@capacitor/cli": "^8.5.0"
   }
 }

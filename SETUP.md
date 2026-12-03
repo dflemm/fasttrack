@@ -123,6 +123,81 @@ Each code works once and stays with that player's account. The page lists every 
 **Cancel** takes premium away again. Ask people to sign in (email, Apple or Google) so the code follows them
 to a new phone; a code used as a guest moves into their account when they sign in.
 
+## 9. Store purchases and ads (Android and iPhone apps)
+
+The code is in place and switched off. Nothing changes for players until the settings below are filled in.
+Start with Android; the same steps with the Apple names apply to iPhone later.
+
+**What players get**
+- A **Store** button on the home screen with two one-time purchases: *Premium boards* (every ★ board and
+  Custom colors) and *Remove ads*, plus **Restore purchases**.
+- One full-screen ad after a finished game against bots or a quick match. Never after a friends' room,
+  pass and play or the tutorial, and never for anyone who bought Remove ads or used a promo code.
+- Purchases are recorded against the account on your server, so they follow a signed-in player to any device,
+  including the web page (which shows what they own but cannot sell).
+
+**A. Google Play**
+1. In Play Console, create the app, then set up a payments profile (Setup, Payments profile).
+2. Upload a first build to the *Internal testing* track. In-app products cannot be created before a build exists.
+3. Monetize, Products, In-app products: create two **one-time** products with exactly these ids:
+   `premium_boards` and `remove_ads`. Set prices and activate them.
+4. Setup, License testing: add your own Google account so test purchases are free.
+
+**B. RevenueCat** (checks purchases with Google and Apple so your server does not have to)
+1. Create a project, add a *Play Store* app with your package name, and upload the Google service account
+   credentials it asks for (its guide walks through creating them; they can take a day to become active).
+2. Products: import `premium_boards` and `remove_ads`.
+3. Entitlements: create two entitlements with the **same ids**, `premium_boards` and `remove_ads`, and attach
+   the matching product to each.
+4. Copy two keys: the **public Android SDK key** (starts `goog_`) and a **secret API key** (starts `sk_`).
+5. Integrations, Webhooks: add `https://YOUR-SERVER/store/webhook` and make up a long Authorization value.
+   This lets refunds reach your server even when the player's app is closed.
+
+**C. AdMob**
+1. Create an account, add the Android app, and create one **Interstitial** ad unit.
+2. Copy the **app id** (has a `~` in it) and the **ad unit id** (has a `/` in it).
+3. Privacy & messaging: create the European consent message (and the US states one if offered).
+4. Publish an `app-ads.txt` file on your website when AdMob asks for it.
+
+**D. Fill in the settings**
+1. In `site.json` (top of the repository), fill in the `store` section:
+   - `revenuecatAndroidKey`: the `goog_...` key
+   - `admobAndroidAppId`: the id with `~`
+   - `admobAndroidInterstitial`: the id with `/`
+   - `testAds`: leave `true` while testing. **Set it to `false` only for the build you release.**
+     Tapping your own live ads can get an AdMob account suspended.
+2. In Fly's Secrets add `REVENUECAT_SECRET` (the `sk_...` key) and `REVENUECAT_WEBHOOK_AUTH` (the value from B5).
+   **Adding `REVENUECAT_SECRET` is the switch that opens the store**: from then on the ★ boards are locked
+   for everyone who has not bought them or used a promo code, on the web as well as in the apps.
+3. Rebuild and sync:
+   ```
+   node preview/build.mjs
+   cd app
+   npm install
+   npm run sync        # also writes the AdMob app id into the Android and iOS projects
+   npm run android     # opens Android Studio
+   ```
+
+**E. Test on a real Android phone** (purchases do not work in an emulator without Google Play)
+- Install the build from the Internal testing track, signed in to Google Play with your license-tester account.
+- Home screen shows the Store button; ★ boards are greyed out when starting a game.
+- Finish a game against bots: a Google test ad appears after the result.
+- Buy Premium boards with the test card Google offers: the boards unlock, and the Store row says "Yours".
+- Buy Remove ads: no ad after the next game.
+- Delete and reinstall the app, tap Restore purchases: both come back.
+- Open the web page signed in to the same account: both show as yours there too.
+
+**iPhone later**: create the same two products in App Store Connect as *non-consumable*, add an App Store app
+in RevenueCat (it needs an In-App Purchase key), add the iOS app and ad unit in AdMob, fill in the three iOS
+values in `site.json`, and add the **In-App Purchase** capability in Xcode. `npm run sync` writes the AdMob id
+and the tracking-permission wording into the iOS project.
+
+**Rules to know**
+- Before release, update the privacy policy and both stores' data-safety forms to say the app shows ads
+  and uses an advertising id.
+- Google Play has extra rules for apps aimed at children. If you list the game for under-13s, ads must be
+  set up for that; ask before choosing that audience.
+
 ## What has and has not been tested
 
 Tested here with real browsers against a local server: guest accounts, email sign-in (in test mode, where
@@ -132,3 +207,5 @@ at-your-own-pace rooms, and account deletion.
 Written but not testable without your accounts: Google and Apple sign-in, sending real email,
 notifications on iOS and Android, and the iOS and Android builds themselves. Expect some fixing when you
 first run these with real keys.
+- **Store purchases and ads**: tested against stand-ins for RevenueCat and for the two app plugins (`preview/store_test.py`), and the native setup script was run on a generated Android project. Never run on a real phone, against the real stores, or built with Android Studio or Xcode.
+

@@ -20,11 +20,13 @@ export function openDb(file) {
     CREATE INDEX IF NOT EXISTS room_members_user ON room_members (user_id);
     CREATE TABLE IF NOT EXISTS promo (code TEXT PRIMARY KEY, note TEXT, created INTEGER NOT NULL, used_by TEXT, used_at INTEGER, revoked INTEGER NOT NULL DEFAULT 0);
     CREATE INDEX IF NOT EXISTS promo_user ON promo (used_by);
+    CREATE TABLE IF NOT EXISTS purchases (user_id TEXT NOT NULL, item TEXT NOT NULL, checked INTEGER NOT NULL, PRIMARY KEY (user_id, item));
   `);
   // Columns added after the first release are added here, so an existing database upgrades itself.
   const cols = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
   if (!cols.includes('epoch')) db.exec('ALTER TABLE users ADD COLUMN epoch INTEGER NOT NULL DEFAULT 0');
   if (!cols.includes('seen')) db.exec('ALTER TABLE users ADD COLUMN seen INTEGER NOT NULL DEFAULT 0');
+  if (!cols.includes('store_checked')) db.exec('ALTER TABLE users ADD COLUMN store_checked INTEGER NOT NULL DEFAULT 0');
   const cache = new Map(); // prepared statements are compiled once and reused
   const q = (sql) => { let st = cache.get(sql); if (!st) { st = db.prepare(sql); cache.set(sql, st); } return st; };
   const one = (sql, ...a) => q(sql).get(...a) || null;
@@ -35,6 +37,9 @@ export function openDb(file) {
     user: (id) => one('SELECT * FROM users WHERE id = ?', id),
     userByCode: (code) => one('SELECT * FROM users WHERE code = ?', code),
     createUser: (u) => run('INSERT INTO users (id, name, code, created) VALUES (?, ?, ?, ?)', u.id, u.name, u.code, Date.now()),
+    // Store purchases, as confirmed with the app stores. One row per thing an account owns.
+    purchasesOf: (userId) => all('SELECT item FROM purchases WHERE user_id = ? ORDER BY item', userId).map((r) => r.item),
+    setPurchases: (userId, items) => { run('DELETE FROM purchases WHERE user_id = ?', userId); for (const it of items) run('INSERT OR IGNORE INTO purchases (user_id, item, checked) VALUES (?, ?, ?)', userId, it, Date.now()); run('UPDATE users SET store_checked = ? WHERE id = ?', Date.now(), userId); },
     // Promo codes: each code gives one account every premium feature, until it is revoked.
     createPromo: (code, note) => run('INSERT INTO promo (code, note, created) VALUES (?, ?, ?)', code, note || null, Date.now()),
     promo: (code) => one('SELECT * FROM promo WHERE code = ?', code),
@@ -102,6 +107,7 @@ export function openDb(file) {
       run('DELETE FROM friends WHERE a = ? OR b = ?', id, id);
       run('DELETE FROM versus WHERE a = ? OR b = ?', id, id);
       run('DELETE FROM push WHERE user_id = ?', id);
+      run('DELETE FROM purchases WHERE user_id = ?', id);
       run('DELETE FROM room_members WHERE user_id = ?', id);
       run('DELETE FROM users WHERE id = ?', id);
     },

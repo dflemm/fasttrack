@@ -27,6 +27,12 @@ const ADMIN_KEY = env.ADMIN_KEY && env.ADMIN_KEY.length >= 20 ? env.ADMIN_KEY : 
 if (env.ADMIN_KEY && !ADMIN_KEY) console.warn('ADMIN_KEY is shorter than 20 characters, so the promo code page is switched off.');
 // A live game that every player has left is closed after this many minutes (bots play on meanwhile).
 const ABANDON_MS = Math.max(1, Math.min(120, +env.ABANDON_MINUTES || 2)) * 60000;
+// Store purchases are checked with RevenueCat, which talks to Google Play and the App Store for us.
+// With REVENUECAT_SECRET set, the store is "open": premium boards are locked until bought (or unlocked by a promo code).
+const RC_SECRET = env.REVENUECAT_SECRET || '';
+const RC_API = (env.REVENUECAT_API || 'https://api.revenuecat.com').replace(/\/$/, '');
+const RC_HOOK = env.REVENUECAT_WEBHOOK_AUTH || ''; // optional: the Authorization value you set on RevenueCat's webhook
+const STORE_ITEMS = ['premium_boards', 'remove_ads']; // product ids in both stores, and entitlement ids in RevenueCat
 const TRUST_PROXY = env.TRUST_PROXY === '1'; // only when the server sits behind your host's proxy; otherwise the header can be faked
 const GOOGLE_IDS = (env.GOOGLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
 const APPLE_IDS = (env.APPLE_CLIENT_IDS || '').split(',').map((s) => s.trim()).filter(Boolean);
@@ -92,7 +98,7 @@ function signIn(provider, subject, current, name, label) {
 }
 function profile(u) {
   const ids = db.identities(u.id).filter((i) => i.provider !== 'device');
-  return { id: u.id, name: u.name, friendCode: u.code, played: u.played, won: u.won, premium: db.isPremium(u.id),
+  return { id: u.id, name: u.name, friendCode: u.code, played: u.played, won: u.won, premium: db.isPremium(u.id), store: !!RC_SECRET, owned: db.purchasesOf(u.id),
     signedIn: ids.map((i) => ({ provider: i.provider, label: i.label })),
     friends: db.friends(u.id).map((f) => ({ id: f.id, name: f.name, online: online.has(f.id) })),
     providers: { email: true, google: GOOGLE_IDS.length > 0, apple: APPLE_IDS.length > 0 } };
@@ -151,6 +157,21 @@ async function pushAndroid(token, title, body, data) {
 }
 function notify(userId, title, body, data) {
   for (const t of db.pushTokens(userId)) (t.platform === 'ios' ? pushApple : pushAndroid)(t.token, title, body, data || {}).catch(() => {});
+}
+
+// ---------- store ----------
+/** Ask RevenueCat what this account owns and record it. Returns false if RevenueCat could not be reached (nothing is changed then). */
+async function syncPurchases(userId) {
+  if (!RC_SECRET) return false;
+  let r;
+  try { r = await fetch(`${RC_API}/v1/subscribers/${encodeURIComponent(userId)}`, { headers: { authorization: 'Bearer ' + RC_SECRET, accept: 'application/json' }, signal: AbortSignal.timeout(8000) }); }
+  catch (e) { return false; }
+  if (!r.ok) return false;
+  const sub = ((await r.json().catch(() => ({}))) || {}).subscriber || {}, ent = sub.entitlements || {}, once = sub.non_subscriptions || {};
+  // Owned if its entitlement is active (a one-time purchase never expires), or the product itself shows as bought.
+  const live = (e) => e && (!e.expires_date || Date.parse(e.expires_date) > now());
+  db.setPurchases(userId, STORE_ITEMS.filter((id) => live(ent[id]) || (Array.isArray(once[id]) && once[id].length > 0)));
+  return true;
 }
 
 // ---------- promo codes ----------
@@ -213,6 +234,16 @@ const server = http.createServer(async (req, res) => {
       }
       return fail(res, 404, 'Not found.');
     }
+    if (route === 'POST /store/webhook') {
+      // RevenueCat calls this after a purchase, refund or transfer, so the record is right even if the player's app is closed.
+      const sent = crypto.createHash('sha256').update(String(req.headers.authorization || '')).digest(), want = crypto.createHash('sha256').update(RC_HOOK).digest();
+      if (!RC_SECRET || !RC_HOOK || !crypto.timingSafeEqual(sent, want)) return fail(res, 401, 'Not allowed.');
+      if (limited('hook:' + ip, 600, 60000)) return fail(res, 429, 'Slow down.');
+      const ev = ((await readBody(req)) || {}).event || {};
+      const ids = [ev.app_user_id, ev.original_app_user_id, ...(Array.isArray(ev.aliases) ? ev.aliases : []), ...(Array.isArray(ev.transferred_from) ? ev.transferred_from : []), ...(Array.isArray(ev.transferred_to) ? ev.transferred_to : [])];
+      for (const id of [...new Set(ids.filter((x) => typeof x === 'string' && /^[0-9a-f-]{36}$/.test(x)))].slice(0, 10)) if (db.user(id)) await syncPurchases(id);
+      return json(res, 200, { ok: true });
+    }
     if (origin && !originOk(origin) && !ownPage(origin, req)) return fail(res, 403, 'This site is not allowed to use the server.');
     const body = req.method === 'POST' ? await readBody(req) : {};
     const me = await userFromToken((req.headers.authorization || '').replace(/^Bearer /i, ''));
@@ -263,7 +294,17 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!me) return fail(res, 401, 'Please sign in again.');
-    if (route === 'GET /me') return json(res, 200, { user: profile(me) });
+    if (route === 'GET /me') {
+      // Once a day, quietly re-check purchases so a refund made in the store is noticed.
+      if (RC_SECRET && now() - (me.store_checked || 0) > 86400000) syncPurchases(me.id).catch(() => {});
+      return json(res, 200, { user: profile(me) });
+    }
+    if (route === 'POST /store/sync') {
+      if (!RC_SECRET) return fail(res, 400, 'The store is not set up on this server.');
+      if (limited('store:' + me.id, 20, 600000)) return fail(res, 429, 'Too many tries. Wait a few minutes.');
+      if (!(await syncPurchases(me.id))) return fail(res, 502, 'Could not reach the store. Try again in a moment.');
+      return json(res, 200, { user: profile(me) });
+    }
     if (route === 'POST /me') { db.rename(me.id, cleanName(body.name, me.name)); return json(res, 200, { user: profile(db.user(me.id)) }); }
     if (route === 'POST /auth/signout') { // cancels this account's sessions on every device
       db.bumpEpoch(me.id);
